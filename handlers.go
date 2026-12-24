@@ -50,7 +50,7 @@ func (a *App) serveSingle(pattern string, filename string) {
 func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	logs(r, "")
 	modValue := tagIndex(r.URL.Query().Get("t"), len(a.Tags), time.Now())
-	etagStr := fmt.Sprintf("W/\"%d-%s-%d\"", modValue, a.Tags[modValue], time.Now().YearDay())
+	etagStr := fmt.Sprintf("W/\"%d-%s-%d-%s\"", modValue, a.Tags[modValue], time.Now().YearDay(), a.Version)
 
 	w.Header().Set("X-Tags", a.Tags[modValue])
 	w.Header().Set("X-Github", "github.com/toomore/toomorephotos")
@@ -73,7 +73,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 			f := allPhotos[time.Now().YearDay()%len(allPhotos)]
 			featured = &f
 		}
-		var featuredWidth, featuredHeight int64
+		featuredWidth, featuredHeight := int64(fallbackWidth), int64(fallbackHeight)
 		if featured != nil {
 			if w, h, ok := a.getCachedPhotosGetSizes(featured.ID); ok {
 				featuredWidth, featuredHeight = w, h
@@ -94,6 +94,10 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
+	// fallbackWidth and fallbackHeight shape the frame (4:3) when a photo's size
+	// is unknown.
+	fallbackWidth  = 1024
+	fallbackHeight = 768
 	// indexPhotoCount caps the wall. A tag can hold thousands of photos, and
 	// rendering all of them made the homepage 539 KB for "japan".
 	indexPhotoCount = 100
@@ -179,6 +183,7 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		etaghex = md5.New()
 		io.WriteString(etaghex, photoinfo.Photo.Title.Content)
 		io.WriteString(etaghex, photoinfo.Photo.Description.Content)
+		io.WriteString(etaghex, a.Version)
 		etagStr = fmt.Sprintf("W/\"%x\"", etaghex.Sum(nil))
 	} else {
 		a.notFound(w, r)
@@ -198,13 +203,9 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 	} else {
 		w.Header().Set("ETag", etagStr)
-		width, height := int64(0), int64(0)
+		width, height := int64(fallbackWidth), int64(fallbackHeight)
 		if w, h, ok := a.getCachedPhotosGetSizes(photono); ok {
 			width, height = w, h
-		}
-		paddingBottomPercent := 75.0 // 4:3 fallback
-		if width > 0 && height > 0 {
-			paddingBottomPercent = float64(height) / float64(width) * 100
 		}
 		var tagRaws []string
 		for _, t := range photoinfo.Photo.Tags.Tag {
@@ -212,13 +213,12 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		}
 		relatedPhotos := a.getCachedRelatedPhotos(photono, tagRaws)
 		data := struct {
-			Photo                interface{}
-			Width                int64
-			Height               int64
-			PaddingBottomPercent float64
-			RelatedPhotos        []jsonstruct.Photo
-			MapboxToken          string
-		}{photoinfo.Photo, width, height, paddingBottomPercent, relatedPhotos, a.MapboxToken}
+			Photo         interface{}
+			Width         int64
+			Height        int64
+			RelatedPhotos []jsonstruct.Photo
+			MapboxToken   string
+		}{photoinfo.Photo, width, height, relatedPhotos, a.MapboxToken}
 		if err := a.TplPhoto.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)

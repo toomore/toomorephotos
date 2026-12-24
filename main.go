@@ -115,7 +115,9 @@ func main() {
 	http.HandleFunc("/v", app.view)
 
 	app.serveSingle("/favicon.ico", "favicon.ico")
-	app.serveSingle("/jquery.unveil.min.js", "jquery.unveil.min.js")
+	app.serveSingle("/site_min.css", "site_min.css")
+	// Cloudflare keeps photo pages for up to 14 days, so HTML from before the
+	// 2026-12 redesign still asks for these two. Safe to drop from 2027-02.
 	app.serveSingle("/base_min.css", "base_min.css")
 	app.serveSingle("/base_photo_min.css", "base_photo_min.css")
 	app.serveSingle("/robots.txt", "robots.txt")

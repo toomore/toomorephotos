@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"log"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -45,6 +48,7 @@ type App struct {
 	TplPhoto      *template.Template
 	TplSitemap    *template.Template
 	HashCache     map[string]string
+	Version       string
 	PhotoPageExpr *regexp.Regexp
 
 	Cache cache.Cache
@@ -92,8 +96,31 @@ func (a *App) releaseFlickr() {
 	<-a.flickrSem
 }
 
+// parsePage builds one page template on top of the shared base.
+func parsePage(funcs template.FuncMap, page string) (*template.Template, error) {
+	return template.New("base.htm").Funcs(funcs).ParseFiles("./base.htm", page)
+}
+
+// siteVersion hashes everything that shapes a page besides its data. It goes
+// into the ETags and the stylesheet URL, so a redesign is never answered with
+// a 304 for the old layout.
+func siteVersion() string {
+	h := sha256.New()
+	for _, pattern := range []string{"*.htm", "site_min.css"} {
+		files, _ := filepath.Glob(pattern) // sorted
+		for _, name := range files {
+			if b, err := os.ReadFile(name); err == nil {
+				h.Write(b)
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:5])
+}
+
 func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
+	version := siteVersion()
 	return template.FuncMap{
+		"siteVersion": func() string { return version },
 		"isHTML": func(content string) (template.HTML, error) {
 			return template.HTML(strings.Replace(content, "\n", "<br>", -1)), nil
 		},
@@ -167,20 +194,12 @@ func NewApp() (*App, error) {
 
 	funcs := newTemplateFuncs(licenses)
 
-	tIndex, err := template.ParseFiles("./base.htm")
-	if err != nil {
-		return nil, err
-	}
-	tplIndex, err := tIndex.Funcs(funcs).ParseFiles("./index.htm")
+	tplIndex, err := parsePage(funcs, "./index.htm")
 	if err != nil {
 		return nil, err
 	}
 
-	tPhoto, err := template.ParseFiles("./base_2019.html")
-	if err != nil {
-		return nil, err
-	}
-	tplPhoto, err := tPhoto.Funcs(funcs).ParseFiles("./photo.htm")
+	tplPhoto, err := parsePage(funcs, "./photo.htm")
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +233,7 @@ func NewApp() (*App, error) {
 		TplPhoto:              tplPhoto,
 		TplSitemap:            tplSitemap,
 		HashCache:             make(map[string]string),
+		Version:               siteVersion(),
 		PhotoPageExpr:         regexp.MustCompile(`/p/([0-9]+)-?(.+)?`),
 		Cache:                 cache.New(),
 		DB:                    database,

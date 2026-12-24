@@ -1,29 +1,30 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!doctype html>
 <html lang="zh-Hant">
 <head>
-    {{block "head" . -}}
-    {{block "og" . -}}{{- end}}
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{block "og" .}}{{end}}
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:site" content="@toomore">
     <meta name="twitter:creator" content="@toomore">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#000000">
-    <meta name="google-site-verification" content="XbQ1mcZP9G4KxSzJcN7eCLgB3z54nE8zSeJZGoj_9QE" />
-    <meta name="pocket-site-verification" content="40ac2a76bbb63f303f04be845d595f" />
-    <link rel="alternate" type="application/rss+xml" title="Toomore Photos - RSS" href="https://photos.toomore.net/rss" />
-    <link rel="alternate" type="application/atom+xml" title="Toomore Photos - RSS (atom)" href="https://photos.toomore.net/atom" />
+    <meta name="theme-color" content="#ffffff">
+    <meta name="google-site-verification" content="XbQ1mcZP9G4KxSzJcN7eCLgB3z54nE8zSeJZGoj_9QE">
+    <meta name="pocket-site-verification" content="40ac2a76bbb63f303f04be845d595f">
+    <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+    <link rel="alternate" type="application/rss+xml" title="Toomore Photos - RSS" href="https://photos.toomore.net/rss">
+    <link rel="alternate" type="application/atom+xml" title="Toomore Photos - RSS (atom)" href="https://photos.toomore.net/atom">
     <link rel="shortcut icon" href="/favicon.ico">
-    <link rel="stylesheet" type="text/css" href="/base_min.css?v=20261117">
-    <link rel="dns-prefetch" href="//www.flickr.com/">
-    <link rel="dns-prefetch" href="//ajax.googleapis.com/">
-{{block "link" . -}}{{- end}}
-{{- end}}
+    <link rel="stylesheet" type="text/css" href="/site_min.css?v={{siteVersion}}">
+    {{block "link" .}}{{end}}
 </head>
 <body>
+    <header class="site-header">
+        <a class="site-name" href="/">Toomore Photos</a>
+    </header>
     <main>
     {{block "content" .}}{{end}}
     </main>
+    <footer class="site-footer"><a href="/">Toomore Photos</a></footer>
     <!-- Cloudflare Web Analytics -->
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3db15606887a40ee975ee680de683b2c"}'></script>
     <!-- End Cloudflare Web Analytics -->

@@ -4,7 +4,6 @@
 FROM golang:1.27-alpine AS builder
 WORKDIR /app
 
-RUN apk add --no-cache curl
 RUN go install github.com/tdewolff/minify/v2/cmd/minify@v2.24.13
 
 COPY go.mod go.sum ./
@@ -12,10 +11,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
 COPY . .
-RUN minify -o ./base_photo_min.css ./base_photo.css && \
-    minify -o ./base_min.css ./base.css && \
-    curl -sL -o jquery.unveil.js https://raw.githubusercontent.com/luis-almeida/unveil/master/jquery.unveil.js && \
-    minify -o ./jquery.unveil.min.js ./jquery.unveil.js
+RUN minify -o ./site_min.css ./site.css && \
+    minify -o ./base_photo_min.css ./base_photo.css && \
+    minify -o ./base_min.css ./base.css
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -30,13 +28,12 @@ RUN apk add --no-cache ca-certificates wget && \
 
 COPY --from=builder --chown=app:app /app/toomorephotos \
                                     /app/base.htm \
-                                    /app/base_2019.html \
                                     /app/index.htm \
                                     /app/photo.htm \
                                     /app/sitemap.htm \
+                                    /app/site_min.css \
                                     /app/base_min.css \
                                     /app/base_photo_min.css \
-                                    /app/jquery.unveil.min.js \
                                     /app/favicon.ico \
                                     ./
 
