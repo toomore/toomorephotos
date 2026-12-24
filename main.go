@@ -13,10 +13,11 @@ import (
 )
 
 var (
-	httpPort   = flag.String("p", ":8080", "HTTP port")
-	doSync     = flag.Bool("sync", false, "執行 sync：從 Flickr 取得照片 metadata 寫入 DB 後退出")
-	doAudit    = flag.Bool("audit", false, "執行 metadata 豐富度稽核（讀 DB）後退出")
-	doBackfill = flag.Bool("backfill-dates", false, "從描述解析拍攝日期回填 photos.taken_real 後退出")
+	httpPort      = flag.String("p", ":8080", "HTTP port")
+	doSync        = flag.Bool("sync", false, "執行 sync：從 Flickr 取得照片 metadata 寫入 DB 後退出")
+	syncMaxRemove = flag.Int("sync-max-remove", 20, "配合 -sync：已不公開的照片超過這個數量時，一張都不移除")
+	doAudit       = flag.Bool("audit", false, "執行 metadata 豐富度稽核（讀 DB）後退出")
+	doBackfill    = flag.Bool("backfill-dates", false, "從描述解析拍攝日期回填 photos.taken_real 後退出")
 
 	doArchive     = flag.Bool("archive-images", false, "下載所有照片尺寸到本地存檔後退出")
 	archiveDir    = flag.String("archive-dir", "", "存檔根目錄（預設讀 IMAGE_ARCHIVE_DIR，再預設 ./archive）")
@@ -48,7 +49,7 @@ func main() {
 	}()
 
 	if *doSync {
-		if err := runSync(app); err != nil {
+		if err := runSync(context.Background(), app, time.Second/syncRatePerSec, *syncMaxRemove); err != nil {
 			log.Fatal(err)
 		}
 		return

@@ -21,6 +21,7 @@ const (
 type Cache interface {
 	Get(ctx context.Context, key string, dest interface{}) (bool, error)
 	Set(ctx context.Context, key string, val interface{}, ttl time.Duration) error
+	Delete(ctx context.Context, keys ...string) error
 }
 
 // MemoryCache is an in-memory cache implementation.
@@ -83,6 +84,15 @@ func (m *MemoryCache) Set(ctx context.Context, key string, val interface{}, ttl 
 	return nil
 }
 
+func (m *MemoryCache) Delete(ctx context.Context, keys ...string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, k := range keys {
+		delete(m.store, keyPrefix+k)
+	}
+	return nil
+}
+
 // RedisCache is a Redis-backed cache implementation.
 type RedisCache struct {
 	client *redis.Client
@@ -123,6 +133,17 @@ func (r *RedisCache) Set(ctx context.Context, key string, val interface{}, ttl t
 	}
 	fullKey := keyPrefix + key
 	return r.client.Set(ctx, fullKey, data, ttl).Err()
+}
+
+func (r *RedisCache) Delete(ctx context.Context, keys ...string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	full := make([]string, len(keys))
+	for i, k := range keys {
+		full[i] = keyPrefix + k
+	}
+	return r.client.Del(ctx, full...).Err()
 }
 
 // New returns a Cache implementation based on REDIS_URL.
