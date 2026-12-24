@@ -167,7 +167,7 @@ func runArchive(app *App, opts archiveOpts) error {
 func collectPhotoIDs(app *App) ([]string, error) {
 	ctx := context.Background()
 	if app.DB != nil {
-		if photos, err := app.DB.GetAllPhotos(ctx); err == nil && len(photos) > 0 {
+		if photos, err := app.DB.GetAllPhotos(ctx, app.UserID); err == nil && len(photos) > 0 {
 			ids := make([]string, len(photos))
 			for i, p := range photos {
 				ids[i] = p.ID

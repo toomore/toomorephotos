@@ -145,7 +145,7 @@ func NewApp() (*App, error) {
 	}
 	log.Println("Tags:", tags)
 
-	requiredEnv := []string{"FLICKRAPIKEY", "FLICKRSECRET", "FLICKRUSERTOKEN", "FLICKRUSER"}
+	requiredEnv := []string{"FLICKRAPIKEY", "FLICKRSECRET", "FLICKRUSER"}
 	for _, key := range requiredEnv {
 		if os.Getenv(key) == "" {
 			return nil, &appError{msg: "缺少必要環境變數 " + key + "，請設定後再啟動"}
@@ -153,7 +153,6 @@ func NewApp() (*App, error) {
 	}
 
 	f := flickr.NewFlickr(os.Getenv("FLICKRAPIKEY"), os.Getenv("FLICKRSECRET"))
-	f.AuthToken = os.Getenv("FLICKRUSERTOKEN")
 	userID := os.Getenv("FLICKRUSER")
 
 	licenses := make(map[string]jsonstruct.License)

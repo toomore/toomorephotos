@@ -14,7 +14,6 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 |------|------|
 | `FLICKRAPIKEY` | Flickr API Key |
 | `FLICKRSECRET` | Flickr API Secret |
-| `FLICKRUSERTOKEN` | Flickr User Token |
 | `FLICKRUSER` | Flickr User NSID。照片頁會比對擁有者，非此 User 的照片回 404 |
 
 ### 選用環境變數
@@ -112,7 +111,7 @@ gofmt -l .              # 格式檢查
 
 # 需要真實 PostgreSQL 的 SQL 測試
 docker run --rm -d -p 15432:5432 -e POSTGRES_PASSWORD=x --name pgtest postgres:17-alpine
-TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable' go test ./db/
+TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable' go test -p 1 . ./db/   # -p 1：兩個 package 共用同一個資料庫
 ```
 
 ### CLI 旗標

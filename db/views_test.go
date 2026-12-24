@@ -13,7 +13,7 @@ import (
 // the SQL is only checked by the server: set TEST_DATABASE_URL to run it.
 //
 //	docker run --rm -d -p 15432:5432 -e POSTGRES_PASSWORD=x --name pgtest postgres:17-alpine
-//	TEST_DATABASE_URL=postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable go test ./db/
+//	TEST_DATABASE_URL=postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable go test -p 1 . ./db/
 func TestViewsSQL(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -90,6 +90,7 @@ func TestGetPhotosByTagIsCaseInsensitive(t *testing.T) {
 	// jsonstruct 的 tag 型別未匯出，只能從 JSON 還原
 	var info jsonstruct.PhotosGetInfo
 	raw := `{"photo":{"id":"555","secret":"s","server":"1","farm":6,
+	          "owner":{"nsid":"ME"},
 	          "title":{"_content":"t"},
 	          "tags":{"tag":[{"raw":"Tokyo"}]},
 	          "dates":{"posted":"1600000000"}}}`
@@ -101,7 +102,7 @@ func TestGetPhotosByTagIsCaseInsensitive(t *testing.T) {
 	}
 
 	for _, want := range []string{"tokyo", "Tokyo", "TOKYO"} {
-		photos, err := d.GetPhotosByTag(ctx, want)
+		photos, err := d.GetPhotosByTag(ctx, "ME", want)
 		if err != nil {
 			t.Fatalf("GetPhotosByTag(%q): %v", want, err)
 		}
@@ -109,7 +110,23 @@ func TestGetPhotosByTagIsCaseInsensitive(t *testing.T) {
 			t.Errorf("GetPhotosByTag(%q) 回傳 %d 筆, want 1", want, len(photos))
 		}
 	}
-	if photos, _ := d.GetPhotosByTag(ctx, "kyoto"); len(photos) != 0 {
+	if photos, _ := d.GetPhotosByTag(ctx, "ME", "kyoto"); len(photos) != 0 {
 		t.Errorf("不相干的 tag 竟然回傳 %d 筆", len(photos))
+	}
+
+	// 表裡就算有別人的照片，清單也不能列出來
+	info.Photo.ID = "666"
+	info.Photo.Owner.Nsid = "STRANGER"
+	if err := d.UpsertPhoto(ctx, "666", info, 1024, 683); err != nil {
+		t.Fatalf("UpsertPhoto: %v", err)
+	}
+	if photos, err := d.GetPhotosByTag(ctx, "ME", "tokyo"); err != nil || len(photos) != 1 || photos[0].ID != "555" {
+		t.Errorf("GetPhotosByTag 混入別人的照片: %+v, %v", photos, err)
+	}
+	if photos, err := d.GetAllPhotos(ctx, "ME"); err != nil || len(photos) != 1 || photos[0].ID != "555" {
+		t.Errorf("GetAllPhotos 混入別人的照片: %+v, %v", photos, err)
+	}
+	if photos, err := d.GetRelatedPhotos(ctx, "ME", "1", []string{"tokyo"}, nil, 12); err != nil || len(photos) != 1 || photos[0].ID != "555" {
+		t.Errorf("GetRelatedPhotos 混入別人的照片: %+v, %v", photos, err)
 	}
 }
