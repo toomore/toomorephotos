@@ -20,7 +20,7 @@ A Flickr photo gallery built with Go, supporting RSS/Atom feeds and sitemap.
 
 ## 需求 / Requirements
 
-- Go 1.21+
+- Go 1.26+
 - Flickr API 金鑰（見下方環境變數）
 - `tags.txt`：每行一個標籤，需手動建立（此檔在 .gitignore 中）
 
@@ -39,7 +39,6 @@ make build
 # 3. Set environment variables (see below)
 export FLICKRAPIKEY=...
 export FLICKRSECRET=...
-export FLICKRUSERTOKEN=...
 export FLICKRUSER=...
 
 # 4. Create tags.txt (one tag per line)
@@ -56,7 +55,6 @@ export FLICKRUSER=...
 |----------|-------------|
 | FLICKRAPIKEY | Flickr API Key |
 | FLICKRSECRET | Flickr API Secret |
-| FLICKRUSERTOKEN | Flickr User Token |
 | FLICKRUSER | Flickr User ID |
 | REDIS_URL | (Optional) Redis URL for persistent cache, e.g. `redis://localhost:6379`. If not set, uses in-memory cache. |
 | DATABASE_URL | (Optional) PostgreSQL URL for local photo metadata. If set, app uses DB first and fallback to Flickr API. If not set, uses Flickr + cache only. |
@@ -91,7 +89,6 @@ Redis/記憶體快取的有效時間（未設定 REDIS_URL 時使用記憶體）
 # 1. Set environment variables (or use .env file)
 export FLICKRAPIKEY=...
 export FLICKRSECRET=...
-export FLICKRUSERTOKEN=...
 export FLICKRUSER=...
 
 # 2. (Optional) Create tags.txt and uncomment volumes in docker-compose.yml for custom tags

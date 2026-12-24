@@ -9,7 +9,6 @@ services:
     environment:
       - FLICKRAPIKEY=${FLICKRAPIKEY}
       - FLICKRSECRET=${FLICKRSECRET}
-      - FLICKRUSERTOKEN=${FLICKRUSERTOKEN}
       - FLICKRUSER=${FLICKRUSER}
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=${DATABASE_URL:-postgres://toomorephotos:toomorephotos@postgres:5432/toomorephotos?sslmode=disable}

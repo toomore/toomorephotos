@@ -14,7 +14,6 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 |------|------|
 | `FLICKRAPIKEY` | Flickr API Key |
 | `FLICKRSECRET` | Flickr API Secret |
-| `FLICKRUSERTOKEN` | Flickr User Token |
 | `FLICKRUSER` | Flickr User NSID。照片頁會比對擁有者，非此 User 的照片回 404 |
 
 ### 選用環境變數
