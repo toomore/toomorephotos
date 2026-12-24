@@ -39,6 +39,11 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 | `handlers.go` | HTTP handlers、ETag、`tagIndex`、`clientIP` |
 | `flickr.go` | Flickr API 存取與「快取 → DB → Flickr」三層取值 |
 | `feed.go` | RSS/Atom 產生與快取 |
+| `catalog.go` | 記憶體內的作品索引（每 30 分鐘由 DB 更新）：標籤、前後張、相關作品 |
+| `collections.go` | 標籤頁、主題總覽、網站選單，以及清單頁共用的分頁 |
+| `trips.go` | 依拍攝日期與縣市自動整理的旅程 |
+| `gear.go` | 相機、底片、拍法的對照表與頁面（新增器材改這裡） |
+| `picks.go` | 代表作，讀 `picks.list` |
 | `views.go` | 瀏覽計數：beacon handler、批次收集器、排行輸出 |
 | `sync.go` | `-sync`：Flickr metadata → DB |
 | `audit.go` | `-audit`：DB metadata 豐富度稽核（唯讀） |
@@ -51,11 +56,15 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 
 Go html/template，base + content 組合：
 
-- 首頁：`base.htm` + `index.htm`
-- 照片頁：`base_2019.html` + `photo.htm`
+所有頁面共用 `base.htm` 與 `site.css`：
+
+- 首頁 `index.htm`、照片頁 `photo.htm`
+- 照片清單（標籤、旅程、器材）`list.htm`、總覽 `cards.htm`、代表作 `picks.htm`
 - Sitemap：`sitemap.htm`
 
-Template 自訂函式定義在 `app.go` 的 `newTemplateFuncs`：`isHTML`、`isAltDesc`、`isJSONContent`、`replaceHover`、`toKeywords`、`licensesName`、`licensesURL`、`iso8601`。
+Template 自訂函式定義在 `app.go` 的 `newTemplateFuncs`：`isHTML`、`isAltDesc`、`isJSONContent`、`replaceHover`、`toKeywords`、`licensesName`、`licensesURL`、`iso8601`、`tagURL`、`siteNav`、`siteVersion`。
+
+`siteVersion` 是模板與樣式的雜湊，會進 ETag 與 CSS 網址，改版後不會以 304 沿用舊版面。`base.css`、`base_photo.css` 只為了 Cloudflare 上還沒過期的舊 HTML 保留，2027-02 起可以刪除。
 
 ### HTTP Routes
 
@@ -63,6 +72,10 @@ Template 自訂函式定義在 `app.go` 的 `newTemplateFuncs`：`isHTML`、`isA
 |------|------|
 | `/` | 首頁，依 tag 輪替。`?t=N` 指定第幾個 tag |
 | `/p/{photoid}` | 照片詳細頁 |
+| `/t/`、`/t/{標籤}` | 主題總覽、標籤頁（`?page=N`）。逗號表示同時具備，如 `/t/agfa,japan` |
+| `/trips/`、`/trips/{日期-縣市}` | 旅程 |
+| `/gear/`、`/gear/{slug}` | 相機、底片、拍法 |
+| `/picks/` | 代表作，`picks.list` 沒有照片時回 404 |
 | `/sitemap/` | XML sitemap |
 | `/rss`、`/atom` | Feeds（最近 100 張） |
 | `/v?p={photoid}` | 瀏覽計數 beacon（POST，回 204） |
@@ -131,7 +144,7 @@ TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disabl
 
 ```bash
 go install github.com/tdewolff/minify/v2/cmd/minify@latest
-make minify   # base.css → base_min.css、base_photo.css → base_photo_min.css
+make minify   # site.css → site_min.css（與兩份舊樣式）
 ```
 
 Docker build 會自己做這一步。
@@ -150,7 +163,13 @@ Cloudflare → nginx (octo2026) ─┬─ /、/p/、/rss …  → Go app (natsu:
 - nginx 送來的 `X-Real-Ip` 是 Cloudflare 節點位址，真實訪客 IP 要看 `CF-Connecting-IP`
 - 容器有 `mem_limit: 512m`，爆量時死的是容器而不是整台主機
 
+## 代表作
+
+編輯 `picks.list`（一行一張），push 後在 natsu `git pull` 並 `docker compose restart app`。必須重啟：git 會換掉檔案，掛載進容器的仍是舊的那份。滿 7 張後，首頁每日大圖改從這裡輪替。
+
 ## 注意事項
+
+- 標籤、旅程等頁面都只讀作品索引，沒有 DB 時回 404，不會退回去打 Flickr API；否則任何人都能用假標籤觸發 API 呼叫
 
 - 首頁照片牆是 `dailyPick` 以 (tag, 當天日期) 挑出的固定 100 張（`indexPhotoCount`），前 30 張同時用於 `rel="prefetch"`。同一天同一個 tag 的結果是確定性的，ETag 與 Cloudflare 的 HTML 快取才不會說謊
 - Feed 輸出最近 100 張

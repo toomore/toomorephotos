@@ -49,6 +49,7 @@ type App struct {
 	TplPhoto      *template.Template
 	TplList       *template.Template
 	TplCards      *template.Template
+	TplPicks      *template.Template
 	TplSitemap    *template.Template
 	HashCache     map[string]string
 	Version       string
@@ -218,6 +219,10 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	tplPicks, err := parsePage(funcs, "./picks.htm")
+	if err != nil {
+		return nil, err
+	}
 	tplCards, err := parsePage(funcs, "./cards.htm")
 	if err != nil {
 		return nil, err
@@ -252,6 +257,7 @@ func NewApp() (*App, error) {
 		TplPhoto:              tplPhoto,
 		TplList:               tplList,
 		TplCards:              tplCards,
+		TplPicks:              tplPicks,
 		TplSitemap:            tplSitemap,
 		HashCache:             make(map[string]string),
 		Version:               siteVersion(),

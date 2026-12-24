@@ -44,6 +44,7 @@ type catPhoto struct {
 	db.CatalogRow
 	tags []string // lower case, deduplicated
 	pos  int      // index in Catalog.photos
+	trip *Trip    // nil when undated or too small to be a trip
 }
 
 // Catalog is an immutable snapshot of the whole collection. It is shared by
@@ -55,6 +56,10 @@ type Catalog struct {
 	byTag  map[string][]*catPhoto // key is lower case, oldest first
 	names  map[string]string      // lower case tag -> most used spelling
 	loaded time.Time
+
+	trips      []*Trip // newest first
+	tripBySlug map[string]*Trip
+	picks      []tile
 }
 
 func newCatalog(rows []db.CatalogRow) *Catalog {
@@ -98,6 +103,7 @@ func newCatalog(rows []db.CatalogRow) *Catalog {
 		}
 		c.names[t] = best
 	}
+	c.buildTrips()
 	return c
 }
 
@@ -123,6 +129,7 @@ func (a *App) catalog() *Catalog {
 			return nil, nil
 		}
 		c := newCatalog(rows)
+		c.setPicks(readPicks(picksFile))
 		a.cat.Store(c)
 		return nil, nil
 	})

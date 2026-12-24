@@ -126,6 +126,10 @@ func TestGetPhotosByTagIsCaseInsensitive(t *testing.T) {
 	if photos, err := d.GetAllPhotos(ctx, "ME"); err != nil || len(photos) != 1 || photos[0].ID != "555" {
 		t.Errorf("GetAllPhotos 混入別人的照片: %+v, %v", photos, err)
 	}
+	if rows, err := d.CatalogRows(ctx, "ME"); err != nil || len(rows) != 1 || rows[0].ID != "555" ||
+		rows[0].Posted != 1600000000 || rows[0].Width != 1024 || len(rows[0].Tags) != 1 || rows[0].Taken != nil {
+		t.Errorf("CatalogRows = %+v, %v", rows, err)
+	}
 	if photos, err := d.GetRelatedPhotos(ctx, "ME", "1", []string{"tokyo"}, nil, 12); err != nil || len(photos) != 1 || photos[0].ID != "555" {
 		t.Errorf("GetRelatedPhotos 混入別人的照片: %+v, %v", photos, err)
 	}

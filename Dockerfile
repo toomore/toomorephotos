@@ -32,6 +32,8 @@ COPY --from=builder --chown=app:app /app/toomorephotos \
                                     /app/photo.htm \
                                     /app/list.htm \
                                     /app/cards.htm \
+                                    /app/picks.htm \
+                                    /app/picks.list \
                                     /app/sitemap.htm \
                                     /app/site_min.css \
                                     /app/base_min.css \

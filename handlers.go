@@ -72,7 +72,11 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 		wall := dailyPick(result, a.Tags[modValue], time.Now().YearDay(), indexPhotoCount)
 		var featured *tile
 		if c != nil {
-			featured = &c.photos[time.Now().YearDay()%len(c.photos)].tile
+			if len(c.picks) >= minFeaturedPicks {
+				featured = &c.picks[time.Now().YearDay()%len(c.picks)]
+			} else {
+				featured = &c.photos[time.Now().YearDay()%len(c.photos)].tile
+			}
 		} else if all := publicTiles(a.getCachedAllPhotos()); len(all) > 0 {
 			f := all[time.Now().YearDay()%len(all)]
 			f.W, f.H, _ = a.getCachedPhotosGetSizes(f.ID)
@@ -193,6 +197,7 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 	var etagStr string
 	var prev, next *tile
 	var related []tile
+	var trip *Trip
 	if photoinfo.Common.Stat == "ok" {
 		etaghex = md5.New()
 		io.WriteString(etaghex, photoinfo.Photo.Title.Content)
@@ -202,6 +207,10 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		if c != nil {
 			prev, next = c.Neighbors(photono)
 			related = c.Related(photono)
+			if p := c.byID[photono]; p != nil && p.trip != nil {
+				trip = p.trip
+				fmt.Fprintf(etaghex, "%s %d|", trip.Slug, trip.Count())
+			}
 		}
 		// The links around the photo change when new work is uploaded.
 		for _, t := range append([]*tile{prev, next}, tilePtrs(related)...) {
@@ -246,8 +255,9 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 			Height        int64
 			RelatedPhotos []tile
 			Prev, Next    *tile
+			Trip          *Trip
 			MapboxToken   string
-		}{photoinfo.Photo, width, height, related, prev, next, a.MapboxToken}
+		}{photoinfo.Photo, width, height, related, prev, next, trip, a.MapboxToken}
 		if err := a.TplPhoto.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -269,10 +279,30 @@ func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 	for i := range a.Tags {
 		tags[i] = i
 	}
+	var pages []string
+	if c := a.catalog(); c != nil {
+		for _, l := range a.nav() {
+			pages = append(pages, l.URL)
+		}
+		for _, t := range c.trips {
+			pages = append(pages, t.URL())
+		}
+		for _, group := range gearGroups {
+			for _, g := range group.Items {
+				if len(c.withGear(g)) > 0 {
+					pages = append(pages, "/gear/"+g.Slug)
+				}
+			}
+		}
+		for _, l := range a.themes(c) {
+			pages = append(pages, l.URL)
+		}
+	}
 	data := struct {
-		R []jsonstruct.Photo
-		T []int
-	}{result, tags}
+		R     []jsonstruct.Photo
+		T     []int
+		Pages []string
+	}{result, tags, pages}
 	if err := a.TplSitemap.Execute(w, data); err != nil {
 		log.Printf("template execute error: %v", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)

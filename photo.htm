@@ -16,6 +16,7 @@
         <div class="text">
             {{if .Photo.Title.Content}}<h1 class="photo-title">{{.Photo.Title.Content}}</h1>{{end}}
             <p class="photo-desc">{{.Photo.Description.Content | isHTML}}</p>
+            {{with .Trip}}<p class="trip">收錄於 <a href="{{.URL}}">{{.Title}}</a>（{{.Count}} 張）</p>{{end}}
             <p class="tags">{{range .Photo.Tags.Tag}}<a href="{{.Raw | tagURL}}">#{{.Raw}}</a> {{end}}</p>
             <p class="credit" lang="en">Photo by <a href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">Toomore on Flickr</a> / <a href="{{.Photo.License | licensesURL}}">{{.Photo.License | licensesName}}</a></p>
             {{if and .Photo.Location.Latitude .Photo.Location.Longitude .MapboxToken}}

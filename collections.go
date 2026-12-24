@@ -74,7 +74,11 @@ func (a *App) tag(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
-	photos := c.Tagged(tag)
+	a.pagedList(w, r, c.tagLabel(strings.ToLower(tag)), tagURL(tag), c.Tagged(tag))
+}
+
+// pagedList renders one ?page= of photos, or 404 when there is no such page.
+func (a *App) pagedList(w http.ResponseWriter, r *http.Request, title, base string, photos []tile) {
 	pages := (len(photos) + listPageSize - 1) / listPageSize
 	page := 1
 	if q := r.URL.Query().Get("page"); q != "" {
@@ -84,7 +88,6 @@ func (a *App) tag(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
-	base := tagURL(tag)
 	pageURL := func(n int) string {
 		if n < 1 || n > pages {
 			return ""
@@ -96,7 +99,7 @@ func (a *App) tag(w http.ResponseWriter, r *http.Request) {
 	}
 	start := (page - 1) * listPageSize
 	a.render(w, a.TplList, listPage{
-		Title:    c.tagLabel(strings.ToLower(tag)),
+		Title:    title,
 		URL:      pageURL(page),
 		Total:    len(photos),
 		Sections: []listSection{{Photos: photos[start:min(start+listPageSize, len(photos))]}},
@@ -153,8 +156,17 @@ func (a *App) tagIndexPage(w http.ResponseWriter, r *http.Request) {
 // nav is the site menu. The collection pages need the catalog, so without a
 // database there is nothing to link to.
 func (a *App) nav() []link {
-	if a.catalog() == nil {
+	c := a.catalog()
+	if c == nil {
 		return nil
 	}
-	return []link{{Label: "主題", URL: "/t/"}}
+	var out []link
+	if len(c.picks) > 0 {
+		out = append(out, link{Label: "代表作", URL: "/picks/"})
+	}
+	return append(out,
+		link{Label: "旅程", URL: "/trips/"},
+		link{Label: "主題", URL: "/t/"},
+		link{Label: "相機與底片", URL: "/gear/"},
+	)
 }

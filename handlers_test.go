@@ -38,6 +38,7 @@ func newTestApp(t *testing.T, tags []string) *App {
 		TplPhoto:      tplPhoto,
 		TplList:       template.Must(parsePage(funcs, "./list.htm")),
 		TplCards:      template.Must(parsePage(funcs, "./cards.htm")),
+		TplPicks:      template.Must(parsePage(funcs, "./picks.htm")),
 		PhotoPageExpr: regexp.MustCompile(`/p/([0-9]+)-?(.+)?`),
 		Cache:         cache.NewMemoryCache(),
 	}
