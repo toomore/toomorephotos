@@ -3,9 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
+	"log"
 	"math/rand"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -80,46 +81,55 @@ func (a *App) getCachedFromSearch(tag string) []jsonstruct.Photo {
 	return result
 }
 
+// getCachedPhotosGetInfo returns a photo's metadata; check Common.Stat. With a
+// database that is the only store: a cache in front of it kept showing old
+// titles, and removed photos, for up to 30 days after a sync.
 func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
 	ctx := context.Background()
 	key := "photo:" + photoID
 	var info jsonstruct.PhotosGetInfo
-	if ok, _ := a.Cache.Get(ctx, key, &info); ok {
-		return info
-	}
 	if a.DB != nil {
-		if dbInfo, _, _, ok := a.DB.GetPhoto(ctx, photoID); ok && dbInfo.Common.Stat == "ok" {
-			_ = a.Cache.Set(ctx, key, dbInfo, a.PhotoCacheTTL)
+		dbInfo, _, _, ok, err := a.DB.GetPhoto(ctx, photoID)
+		if err != nil {
+			log.Println("photo info:", err)
+		}
+		if ok && dbInfo.Common.Stat == "ok" {
 			return dbInfo
 		}
+	} else if ok, _ := a.Cache.Get(ctx, key, &info); ok {
+		return info
+	}
+	missKey := "photomiss:" + photoID
+	var miss bool
+	if ok, _ := a.Cache.Get(ctx, missKey, &miss); ok {
+		return jsonstruct.PhotosGetInfo{}
 	}
 	v, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(defaultFlickrWait) {
 			return jsonstruct.PhotosGetInfo{}, nil
 		}
-		fetched := a.Flickr.PhotosGetInfo(photoID)
+		fetched, err := a.API.photoInfo(ctx, photoID)
 		// Released before the nested sizes lookup below, which takes a slot of
 		// its own — holding two at once could stall every slot.
 		a.releaseFlickr()
-		// Only successes are cached: a failed lookup used to be stored for
-		// PhotoCacheTTL (30 days), so one bad Flickr reply 404'd the photo for
-		// a month.
-		if fetched.Common.Stat != "ok" {
-			return fetched, nil
-		}
 		// Anyone can request /p/{id} with an id from another Flickr account.
 		// The handler answers 404, but storing the photo here would still put it
 		// on the wall, in the sitemap and in the feeds.
-		if fetched.Photo.Owner.Nsid != a.UserID {
+		if errors.Is(err, errPhotoGone) || err == nil && fetched.Photo.Owner.Nsid != a.UserID {
+			_ = a.Cache.Set(ctx, missKey, true, photoMissTTL)
+			return jsonstruct.PhotosGetInfo{}, nil
+		}
+		if err != nil {
+			log.Println("photo info:", photoID, err)
+			return jsonstruct.PhotosGetInfo{}, nil
+		}
+		if a.DB == nil {
+			_ = a.Cache.Set(ctx, key, fetched, a.PhotoCacheTTL)
 			return fetched, nil
 		}
-		_ = a.Cache.Set(ctx, key, fetched, a.PhotoCacheTTL)
-		if a.DB != nil {
-			if w, h, ok := a.getCachedPhotosGetSizes(photoID); ok {
-				_ = a.DB.UpsertPhoto(ctx, photoID, fetched, w, h)
-			} else {
-				_ = a.DB.UpsertPhoto(ctx, photoID, fetched, 0, 0)
-			}
+		w, h, _ := a.getCachedPhotosGetSizes(photoID)
+		if err := a.DB.UpsertPhoto(ctx, photoID, fetched, w, h); err != nil {
+			log.Println("photo info: 寫入 DB 失敗", photoID, err)
 		}
 		return fetched, nil
 	})
@@ -133,55 +143,32 @@ type photoSizesVal struct {
 }
 
 // getCachedPhotosGetSizes returns width and height for the Large (1024) size.
-// ok is false when the API fails or no Large/Large 1024 size is found.
+// ok is false when the API fails or offers no usable size.
 func (a *App) getCachedPhotosGetSizes(photoID string) (width, height int64, ok bool) {
 	ctx := context.Background()
+	if a.DB != nil {
+		if _, w, h, found, _ := a.DB.GetPhoto(ctx, photoID); found && w > 0 && h > 0 {
+			return w, h, true
+		}
+	}
 	key := "photosizes:" + photoID
 	var v photoSizesVal
 	if found, _ := a.Cache.Get(ctx, key, &v); found && v.Width > 0 && v.Height > 0 {
 		return v.Width, v.Height, true
-	}
-	if a.DB != nil {
-		if _, w, h, found := a.DB.GetPhoto(ctx, photoID); found && w > 0 && h > 0 {
-			_ = a.Cache.Set(ctx, key, photoSizesVal{Width: w, Height: h}, a.PhotoSizesCacheTTL)
-			return w, h, true
-		}
 	}
 	res, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(defaultFlickrWait) {
 			return photoSizesVal{}, nil
 		}
 		defer a.releaseFlickr()
-
-		sizes := a.Flickr.PhotosGetSizes(photoID)
-		preferredLabels := []string{"Large", "Large 1024", "Large 1600", "Medium 800", "Medium 640"}
-		for _, label := range preferredLabels {
-			for _, s := range sizes.Sizes.Size {
-				if s.Label == label {
-					w, errW := strconv.ParseInt(string(s.Width), 10, 64)
-					h, errH := strconv.ParseInt(string(s.Height), 10, 64)
-					if errW == nil && errH == nil && w > 0 && h > 0 {
-						val := photoSizesVal{Width: w, Height: h}
-						_ = a.Cache.Set(ctx, key, val, a.PhotoSizesCacheTTL)
-						return val, nil
-					}
-					break
-				}
-			}
+		w, h, err := a.API.photoSize(ctx, photoID)
+		if err != nil {
+			return photoSizesVal{}, nil
 		}
-		// Fallback: use first available size with valid dimensions
-		for _, s := range sizes.Sizes.Size {
-			w, errW := strconv.ParseInt(string(s.Width), 10, 64)
-			h, errH := strconv.ParseInt(string(s.Height), 10, 64)
-			if errW == nil && errH == nil && w > 0 && h > 0 {
-				val := photoSizesVal{Width: w, Height: h}
-				_ = a.Cache.Set(ctx, key, val, a.PhotoSizesCacheTTL)
-				return val, nil
-			}
-		}
-		return photoSizesVal{}, nil
+		val := photoSizesVal{Width: w, Height: h}
+		_ = a.Cache.Set(ctx, key, val, a.PhotoSizesCacheTTL)
+		return val, nil
 	})
-
 	if got, _ := res.(photoSizesVal); got.Width > 0 && got.Height > 0 {
 		return got.Width, got.Height, true
 	}

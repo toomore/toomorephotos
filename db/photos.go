@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand"
 
 	"github.com/jackc/pgx/v5"
@@ -15,29 +16,32 @@ const ownerIs1 = `info_json->'photo'->'owner'->>'nsid' = $1`
 
 const orderByPosted = `ORDER BY (info_json->'photo'->'dates'->>'posted')::bigint DESC NULLS LAST`
 
-// GetPhoto returns PhotosGetInfo, width, height for a photo. ok is false if not found.
-func (d *DB) GetPhoto(ctx context.Context, photoID string) (info jsonstruct.PhotosGetInfo, width, height int64, ok bool) {
+// GetPhoto returns PhotosGetInfo, width, height for a photo. ok is false if not
+// found; err is set only when the database could not answer.
+func (d *DB) GetPhoto(ctx context.Context, photoID string) (info jsonstruct.PhotosGetInfo, width, height int64, ok bool, err error) {
 	if d == nil || d.pool == nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false
+		return jsonstruct.PhotosGetInfo{}, 0, 0, false, nil
 	}
 	var infoJSON []byte
-	err := d.pool.QueryRow(ctx,
+	err = d.pool.QueryRow(ctx,
 		`SELECT info_json, width, height FROM photos WHERE photo_id = $1`,
 		photoID,
 	).Scan(&infoJSON, &width, &height)
-	if err == pgx.ErrNoRows {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false
+	if errors.Is(err, pgx.ErrNoRows) {
+		return jsonstruct.PhotosGetInfo{}, 0, 0, false, nil
 	}
 	if err != nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false
+		return jsonstruct.PhotosGetInfo{}, 0, 0, false, err
 	}
 	if err := json.Unmarshal(infoJSON, &info); err != nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false
+		return jsonstruct.PhotosGetInfo{}, 0, 0, false, err
 	}
-	return info, width, height, true
+	return info, width, height, true, nil
 }
 
-// UpsertPhoto inserts or updates a photo and its tags.
+// UpsertPhoto inserts or updates a photo and its tags in one transaction, so
+// readers never see a photo with only some of its tags. A zero size means
+// unknown and leaves the stored one alone.
 func (d *DB) UpsertPhoto(ctx context.Context, photoID string, info jsonstruct.PhotosGetInfo, width, height int64) error {
 	if d == nil || d.pool == nil {
 		return nil
@@ -50,38 +54,49 @@ func (d *DB) UpsertPhoto(ctx context.Context, photoID string, info jsonstruct.Ph
 	if tr := ExtractTakenReal(info.Photo.Description.Content); tr != "" {
 		takenReal = tr
 	}
-	_, err = d.pool.Exec(ctx,
-		`INSERT INTO photos (photo_id, info_json, width, height, taken_real, fetched_at)
-		 VALUES ($1, $2, $3, $4, $5, NOW())
-		 ON CONFLICT (photo_id) DO UPDATE SET
-		   info_json = EXCLUDED.info_json,
-		   width = EXCLUDED.width,
-		   height = EXCLUDED.height,
-		   taken_real = EXCLUDED.taken_real,
-		   fetched_at = NOW()`,
-		photoID, infoJSON, width, height, takenReal,
-	)
-	if err != nil {
-		return err
-	}
-	// Replace tags
-	_, err = d.pool.Exec(ctx, `DELETE FROM photo_tags WHERE photo_id = $1`, photoID)
-	if err != nil {
-		return err
-	}
+	tags := []string{} // not nil: NULL would match nothing in unnest
 	for _, t := range info.Photo.Tags.Tag {
-		if t.Raw == "" {
-			continue
+		if t.Raw != "" {
+			tags = append(tags, t.Raw)
 		}
-		_, err = d.pool.Exec(ctx,
-			`INSERT INTO photo_tags (photo_id, tag) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-			photoID, t.Raw,
-		)
-		if err != nil {
+	}
+	return pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO photos (photo_id, info_json, width, height, taken_real, fetched_at)
+			 VALUES ($1, $2, $3, $4, $5, NOW())
+			 ON CONFLICT (photo_id) DO UPDATE SET
+			   info_json = EXCLUDED.info_json,
+			   width = CASE WHEN EXCLUDED.width > 0 AND EXCLUDED.height > 0 THEN EXCLUDED.width ELSE photos.width END,
+			   height = CASE WHEN EXCLUDED.width > 0 AND EXCLUDED.height > 0 THEN EXCLUDED.height ELSE photos.height END,
+			   taken_real = EXCLUDED.taken_real,
+			   fetched_at = NOW()`,
+			photoID, infoJSON, width, height, takenReal,
+		); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM photo_tags WHERE photo_id = $1`, photoID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx,
+			`INSERT INTO photo_tags (photo_id, tag) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+			photoID, tags)
+		return err
+	})
+}
+
+// PhotoIDs returns the ids of all of the owner's photos.
+func (d *DB) PhotoIDs(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := d.pool.Query(ctx, `SELECT photo_id FROM photos WHERE `+ownerIs1+` ORDER BY photo_id`, ownerID)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// DeletePhotos removes photos and, by cascade, their tags. View counts stay.
+func (d *DB) DeletePhotos(ctx context.Context, ids []string) error {
+	_, err := d.pool.Exec(ctx, `DELETE FROM photos WHERE photo_id = ANY($1)`, ids)
+	return err
 }
 
 // BackfillTakenReal re-derives taken_real for every stored photo from its
@@ -178,6 +193,11 @@ func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]jsonstr
 		}
 		result = append(result, photoInfoToPhoto(&info))
 	}
+	// Next also stops on a broken connection; a partial list must not pass for
+	// the whole one, callers cache it.
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -205,6 +225,11 @@ func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]jsonstruct.Pho
 			continue
 		}
 		result = append(result, photoInfoToPhoto(&info))
+	}
+	// Next also stops on a broken connection; a partial list must not pass for
+	// the whole one, callers cache it.
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

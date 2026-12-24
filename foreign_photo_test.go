@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/flickr"
 	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/cache"
 	"github.com/toomore/toomorephotos/db"
@@ -48,8 +47,7 @@ func newFakeFlickrApp(t *testing.T) *App {
 	http.DefaultTransport = fakeFlickr{}
 	t.Cleanup(func() { http.DefaultTransport = orig })
 	return &App{
-		// lazyflickrgo 會把回應存在磁碟 24 小時，每次換 key 才不會讀到上一輪的
-		Flickr:        flickr.NewFlickr(fmt.Sprint(time.Now().UnixNano()), "s"),
+		API:           newFlickrAPI("k"),
 		UserID:        testUserID,
 		Cache:         cache.NewMemoryCache(),
 		PhotoPageExpr: regexp.MustCompile(`/p/([0-9]+)-?(.+)?`),
@@ -99,11 +97,11 @@ func TestForeignPhotoIsNotStored(t *testing.T) {
 	})
 
 	a.photo(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/p/"+foreignPhotoID, nil))
-	if _, _, _, ok := d.GetPhoto(ctx, foreignPhotoID); ok {
+	if _, _, _, ok, err := d.GetPhoto(ctx, foreignPhotoID); ok || err != nil {
 		t.Error("別人的照片被寫入 DB")
 	}
 	a.getCachedPhotosGetInfo("123")
-	if _, _, _, ok := d.GetPhoto(ctx, "123"); !ok {
+	if _, _, _, ok, err := d.GetPhoto(ctx, "123"); !ok || err != nil {
 		t.Error("自己的照片沒有寫入 DB")
 	}
 }

@@ -38,10 +38,14 @@ const (
 	// page for the whole TTL. On 2026-09-18 an empty tag search was cached like
 	// a real result and left the homepage empty for 10 minutes at a time.
 	emptyCacheTTL = 30 * time.Second
+	// photoMissTTL spares Flickr from repeated requests for ids that are not
+	// ours, without hiding a photo for long once it is made public.
+	photoMissTTL = 10 * time.Minute
 )
 
 type App struct {
 	Flickr        *flickr.Flickr
+	API           *flickrAPI
 	Licenses      map[string]jsonstruct.License
 	Tags          []string
 	UserID        string
@@ -250,6 +254,7 @@ func NewApp() (*App, error) {
 
 	app = &App{
 		Flickr:                f,
+		API:                   newFlickrAPI(os.Getenv("FLICKRAPIKEY")),
 		Licenses:              licenses,
 		Tags:                  tags,
 		UserID:                userID,
