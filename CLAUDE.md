@@ -112,7 +112,7 @@ gofmt -l .              # 格式檢查
 
 # 需要真實 PostgreSQL 的 SQL 測試
 docker run --rm -d -p 15432:5432 -e POSTGRES_PASSWORD=x --name pgtest postgres:17-alpine
-TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable' go test ./db/
+TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disable' go test -p 1 . ./db/   # -p 1：兩個 package 共用同一個資料庫
 ```
 
 ### CLI 旗標

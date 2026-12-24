@@ -62,7 +62,7 @@ func (a *App) getCachedFromSearch(tag string) []jsonstruct.Photo {
 		return result
 	}
 	if a.DB != nil {
-		if photos, err := a.DB.GetPhotosByTag(ctx, tag); err == nil && len(photos) > 0 {
+		if photos, err := a.DB.GetPhotosByTag(ctx, a.UserID, tag); err == nil && len(photos) > 0 {
 			_ = a.Cache.Set(ctx, key, photos, a.IndexCacheTTL)
 			return photos
 		}
@@ -105,6 +105,12 @@ func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
 		// PhotoCacheTTL (30 days), so one bad Flickr reply 404'd the photo for
 		// a month.
 		if fetched.Common.Stat != "ok" {
+			return fetched, nil
+		}
+		// Anyone can request /p/{id} with an id from another Flickr account.
+		// The handler answers 404, but storing the photo here would still put it
+		// on the wall, in the sitemap and in the feeds.
+		if fetched.Photo.Owner.Nsid != a.UserID {
 			return fetched, nil
 		}
 		_ = a.Cache.Set(ctx, key, fetched, a.PhotoCacheTTL)
@@ -270,7 +276,7 @@ func (a *App) getCachedRelatedPhotos(photoID string, tagRaws []string) []jsonstr
 		return result
 	}
 	if a.DB != nil && len(tagRaws) > 0 {
-		if photos, err := a.DB.GetRelatedPhotos(ctx, photoID, tagRaws, a.Tags, 12); err == nil && len(photos) > 0 {
+		if photos, err := a.DB.GetRelatedPhotos(ctx, a.UserID, photoID, tagRaws, a.Tags, 12); err == nil && len(photos) > 0 {
 			_ = a.Cache.Set(ctx, key, photos, a.RelatedPhotosCacheTTL)
 			return photos
 		}
@@ -310,7 +316,7 @@ func (a *App) getCachedAllPhotos() []jsonstruct.Photo {
 		return result
 	}
 	if a.DB != nil {
-		if photos, err := a.DB.GetAllPhotos(ctx); err == nil && len(photos) > 0 {
+		if photos, err := a.DB.GetAllPhotos(ctx, a.UserID); err == nil && len(photos) > 0 {
 			_ = a.Cache.Set(ctx, key, photos, a.SitemapCacheTTL)
 			return photos
 		}

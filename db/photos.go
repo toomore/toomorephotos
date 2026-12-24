@@ -9,6 +9,10 @@ import (
 	"github.com/toomore/lazyflickrgo/jsonstruct"
 )
 
+// ownerIs1 keeps every list limited to one Flickr account, whatever rows the
+// table holds. It expects the owner's NSID as $1.
+const ownerIs1 = `info_json->'photo'->'owner'->>'nsid' = $1`
+
 const orderByPosted = `ORDER BY (info_json->'photo'->'dates'->>'posted')::bigint DESC NULLS LAST`
 
 // GetPhoto returns PhotosGetInfo, width, height for a photo. ok is false if not found.
@@ -144,8 +148,8 @@ func photoInfoToPhoto(info *jsonstruct.PhotosGetInfo) jsonstruct.Photo {
 	}
 }
 
-// GetPhotosByTag returns photos with the given tag, ordered by date-posted-desc.
-func (d *DB) GetPhotosByTag(ctx context.Context, tag string) ([]jsonstruct.Photo, error) {
+// GetPhotosByTag returns the owner's photos with the given tag, ordered by date-posted-desc.
+func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]jsonstruct.Photo, error) {
 	if d == nil || d.pool == nil {
 		return nil, nil
 	}
@@ -155,8 +159,8 @@ func (d *DB) GetPhotosByTag(ctx context.Context, tag string) ([]jsonstruct.Photo
 	rows, err := d.pool.Query(ctx,
 		`SELECT p.info_json FROM photos p
 		 INNER JOIN photo_tags pt ON p.photo_id = pt.photo_id
-		 WHERE lower(pt.tag) = lower($1) `+orderByPosted,
-		tag,
+		 WHERE p.`+ownerIs1+` AND lower(pt.tag) = lower($2) `+orderByPosted,
+		ownerID, tag,
 	)
 	if err != nil {
 		return nil, err
@@ -177,13 +181,14 @@ func (d *DB) GetPhotosByTag(ctx context.Context, tag string) ([]jsonstruct.Photo
 	return result, nil
 }
 
-// GetAllPhotos returns all photos ordered by date-posted-desc.
-func (d *DB) GetAllPhotos(ctx context.Context) ([]jsonstruct.Photo, error) {
+// GetAllPhotos returns all of the owner's photos ordered by date-posted-desc.
+func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]jsonstruct.Photo, error) {
 	if d == nil || d.pool == nil {
 		return nil, nil
 	}
 	rows, err := d.pool.Query(ctx,
-		`SELECT info_json FROM photos `+orderByPosted,
+		`SELECT info_json FROM photos WHERE `+ownerIs1+` `+orderByPosted,
+		ownerID,
 	)
 	if err != nil {
 		return nil, err
@@ -205,7 +210,7 @@ func (d *DB) GetAllPhotos(ctx context.Context) ([]jsonstruct.Photo, error) {
 }
 
 // GetRelatedPhotos returns related photos: same tags first, then other tags, shuffled.
-func (d *DB) GetRelatedPhotos(ctx context.Context, excludePhotoID string, tagRaws []string, allTags []string, limit int) ([]jsonstruct.Photo, error) {
+func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID string, tagRaws []string, allTags []string, limit int) ([]jsonstruct.Photo, error) {
 	if d == nil || d.pool == nil || len(tagRaws) == 0 {
 		return nil, nil
 	}
@@ -219,7 +224,7 @@ func (d *DB) GetRelatedPhotos(ctx context.Context, excludePhotoID string, tagRaw
 	}
 	var sameTag []jsonstruct.Photo
 	for _, tag := range tagRaws {
-		photos, err := d.GetPhotosByTag(ctx, tag)
+		photos, err := d.GetPhotosByTag(ctx, ownerID, tag)
 		if err != nil {
 			continue
 		}
@@ -258,7 +263,7 @@ func (d *DB) GetRelatedPhotos(ctx context.Context, excludePhotoID string, tagRaw
 			h = h*31 + uint32(c)
 		}
 		pickTag := otherTags[int(h)%len(otherTags)]
-		photos, err := d.GetPhotosByTag(ctx, pickTag)
+		photos, err := d.GetPhotosByTag(ctx, ownerID, pickTag)
 		if err == nil {
 			for _, p := range photos {
 				if p.ID != excludePhotoID && p.Ispublic != 0 && !seen[p.ID] {
