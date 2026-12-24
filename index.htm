@@ -7,17 +7,22 @@
     <h1 class="visually-hidden">Toomore Photos</h1>
     {{with .Featured}}
     <a class="featured" href="/p/{{.ID}}-{{.Title | replaceHover}}">
-        <span class="frame" style="--w:{{$.FeaturedWidth}};--h:{{$.FeaturedHeight}}">
+        <span class="frame" style="--w:{{.W}};--h:{{.H}}">
             <img class="frame-placeholder" src="/f/m/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg" alt="">
             <img class="frame-img" fetchpriority="high" alt="{{.Title}} Photo by Toomore" src="/f/b/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg">
         </span>
         <span class="featured-title">{{.Title}}</span>
     </a>
     {{end}}
-    <div class="wall">
-        {{range .R}}
-        {{if .Ispublic}}<a href="/p/{{.ID}}-{{.Title | replaceHover}}"><img loading="lazy" alt="{{.Title}} Photo by Toomore" src="/f/q/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg"></a>{{end}}{{end}}
+    <div class="section-head">
+        <h2 class="section-title">{{.Theme}}</h2>
+        {{if .ThemeURL}}<a href="{{.ThemeURL}}">看全部 {{.ThemeCount}} 張</a>{{end}}
     </div>
+    {{template "wall" .R}}
+    {{if .Themes}}
+    <h2 class="section-title">其他主題</h2>
+    <p class="tags">{{range .Themes}}<a href="{{.URL}}">{{.Label}} <small>{{.Count}}</small></a> {{end}}</p>
+    {{end}}
 {{end}}
 
 {{define "og" -}}

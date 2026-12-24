@@ -20,6 +20,7 @@
 <body>
     <header class="site-header">
         <a class="site-name" href="/">Toomore Photos</a>
+        {{with siteNav}}<nav aria-label="網站">{{range .}}<a href="{{.URL}}">{{.Label}}</a>{{end}}</nav>{{end}}
     </header>
     <main>
     {{block "content" .}}{{end}}
@@ -42,3 +43,6 @@
     {{block "jsonld" .}}{{end}}
 </body>
 </html>
+{{define "wall"}}<div class="wall">
+    {{range .}}<a style="--r:{{.Ratio}}" href="/p/{{.ID}}-{{.Title | replaceHover}}"><img loading="lazy" alt="{{.Title}} Photo by Toomore" src="/f/m/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg"></a>
+    {{end}}</div>{{end}}

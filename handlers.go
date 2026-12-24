@@ -61,31 +61,43 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("ETag", etagStr)
 		w.Header().Set("Cache-Control", "max-age=120")
-		result := a.getCachedFromSearch(a.Tags[modValue])
-		wall := dailyPick(result, a.Tags[modValue], time.Now().YearDay(), indexPhotoCount)
-		prefetch := wall
-		if len(prefetch) > indexPrefetchCount {
-			prefetch = prefetch[:indexPrefetchCount]
+		c := a.catalog()
+		var result []tile
+		if c != nil {
+			result = c.Tagged(a.Tags[modValue])
 		}
-		allPhotos := a.getCachedAllPhotos()
-		var featured *jsonstruct.Photo
-		if len(allPhotos) > 0 {
-			f := allPhotos[time.Now().YearDay()%len(allPhotos)]
+		if len(result) == 0 {
+			result = publicTiles(a.getCachedFromSearch(a.Tags[modValue]))
+		}
+		wall := dailyPick(result, a.Tags[modValue], time.Now().YearDay(), indexPhotoCount)
+		var featured *tile
+		if c != nil {
+			featured = &c.photos[time.Now().YearDay()%len(c.photos)].tile
+		} else if all := publicTiles(a.getCachedAllPhotos()); len(all) > 0 {
+			f := all[time.Now().YearDay()%len(all)]
+			f.W, f.H, _ = a.getCachedPhotosGetSizes(f.ID)
 			featured = &f
 		}
-		featuredWidth, featuredHeight := int64(fallbackWidth), int64(fallbackHeight)
-		if featured != nil {
-			if w, h, ok := a.getCachedPhotosGetSizes(featured.ID); ok {
-				featuredWidth, featuredHeight = w, h
-			}
+		if featured != nil && (featured.W <= 0 || featured.H <= 0) {
+			f := *featured
+			f.W, f.H = fallbackWidth, fallbackHeight
+			featured = &f
 		}
 		data := struct {
-			R              []jsonstruct.Photo
-			L              []jsonstruct.Photo
-			Featured       *jsonstruct.Photo
-			FeaturedWidth  int64
-			FeaturedHeight int64
-		}{wall, prefetch, featured, featuredWidth, featuredHeight}
+			R          []tile
+			L          []tile
+			Featured   *tile
+			Theme      string
+			ThemeURL   string
+			ThemeCount int
+			Themes     []link
+		}{
+			R: wall, L: wall[:min(len(wall), indexPrefetchCount)], Featured: featured,
+			Theme: c.tagLabel(a.Tags[modValue]), ThemeCount: len(result), Themes: a.themes(c),
+		}
+		if c != nil {
+			data.ThemeURL = tagURL(a.Tags[modValue])
+		}
 		if err := a.TplIndex.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -112,7 +124,7 @@ const (
 // It walks the list with a fixed stride rather than shuffling a copy: the
 // homepage is the hottest page here, and copying a few thousand structs per
 // request is the kind of allocation the 2026-07 memory incident was made of.
-func dailyPick(photos []jsonstruct.Photo, tag string, day, n int) []jsonstruct.Photo {
+func dailyPick[T any](photos []T, tag string, day, n int) []T {
 	total := len(photos)
 	if total <= n {
 		return photos
@@ -135,7 +147,7 @@ func dailyPick(photos []jsonstruct.Photo, tag string, day, n int) []jsonstruct.P
 		}
 	}
 
-	picked := make([]jsonstruct.Photo, 0, n)
+	picked := make([]T, 0, n)
 	for i := 0; i < n; i++ {
 		picked = append(picked, photos[(start+i*stride)%total])
 	}
@@ -179,11 +191,25 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 
 	var etaghex hash.Hash
 	var etagStr string
+	var prev, next *tile
+	var related []tile
 	if photoinfo.Common.Stat == "ok" {
 		etaghex = md5.New()
 		io.WriteString(etaghex, photoinfo.Photo.Title.Content)
 		io.WriteString(etaghex, photoinfo.Photo.Description.Content)
 		io.WriteString(etaghex, a.Version)
+		c := a.catalog()
+		if c != nil {
+			prev, next = c.Neighbors(photono)
+			related = c.Related(photono)
+		}
+		// The links around the photo change when new work is uploaded.
+		for _, t := range append([]*tile{prev, next}, tilePtrs(related)...) {
+			if t != nil {
+				io.WriteString(etaghex, t.ID)
+			}
+			io.WriteString(etaghex, "|") // keeps "only prev" apart from "only next"
+		}
 		etagStr = fmt.Sprintf("W/\"%x\"", etaghex.Sum(nil))
 	} else {
 		a.notFound(w, r)
@@ -207,23 +233,34 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		if w, h, ok := a.getCachedPhotosGetSizes(photono); ok {
 			width, height = w, h
 		}
-		var tagRaws []string
-		for _, t := range photoinfo.Photo.Tags.Tag {
-			tagRaws = append(tagRaws, t.Raw)
+		if len(related) == 0 {
+			var tagRaws []string
+			for _, t := range photoinfo.Photo.Tags.Tag {
+				tagRaws = append(tagRaws, t.Raw)
+			}
+			related = publicTiles(a.getCachedRelatedPhotos(photono, tagRaws))
 		}
-		relatedPhotos := a.getCachedRelatedPhotos(photono, tagRaws)
 		data := struct {
 			Photo         interface{}
 			Width         int64
 			Height        int64
-			RelatedPhotos []jsonstruct.Photo
+			RelatedPhotos []tile
+			Prev, Next    *tile
 			MapboxToken   string
-		}{photoinfo.Photo, width, height, relatedPhotos, a.MapboxToken}
+		}{photoinfo.Photo, width, height, related, prev, next, a.MapboxToken}
 		if err := a.TplPhoto.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}
+}
+
+func tilePtrs(ts []tile) []*tile {
+	out := make([]*tile, len(ts))
+	for i := range ts {
+		out[i] = &ts[i]
+	}
+	return out
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {

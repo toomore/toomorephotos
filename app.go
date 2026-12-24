@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/toomore/lazyflickrgo/flickr"
@@ -46,6 +47,8 @@ type App struct {
 	UserID        string
 	TplIndex      *template.Template
 	TplPhoto      *template.Template
+	TplList       *template.Template
+	TplCards      *template.Template
 	TplSitemap    *template.Template
 	HashCache     map[string]string
 	Version       string
@@ -65,6 +68,9 @@ type App struct {
 	RelatedPhotosCacheTTL time.Duration
 	SitemapCacheTTL       time.Duration
 	FeedCacheTTL          time.Duration
+
+	// cat is the current catalog snapshot; read it through catalog().
+	cat atomic.Pointer[Catalog]
 
 	// flight collapses concurrent misses for the same cache key into one
 	// Flickr fetch.
@@ -120,6 +126,8 @@ func siteVersion() string {
 func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
 	version := siteVersion()
 	return template.FuncMap{
+		"tagURL":      tagURL,
+		"siteNav":     func() []link { return nil }, // NewApp replaces it
 		"siteVersion": func() string { return version },
 		"isHTML": func(content string) (template.HTML, error) {
 			return template.HTML(strings.Replace(content, "\n", "<br>", -1)), nil
@@ -192,7 +200,9 @@ func NewApp() (*App, error) {
 	}
 	log.Printf("Licenses: %+v", licenses)
 
+	var app *App // set before the first request is served
 	funcs := newTemplateFuncs(licenses)
+	funcs["siteNav"] = func() []link { return app.nav() }
 
 	tplIndex, err := parsePage(funcs, "./index.htm")
 	if err != nil {
@@ -200,6 +210,15 @@ func NewApp() (*App, error) {
 	}
 
 	tplPhoto, err := parsePage(funcs, "./photo.htm")
+	if err != nil {
+		return nil, err
+	}
+
+	tplList, err := parsePage(funcs, "./list.htm")
+	if err != nil {
+		return nil, err
+	}
+	tplCards, err := parsePage(funcs, "./cards.htm")
 	if err != nil {
 		return nil, err
 	}
@@ -224,13 +243,15 @@ func NewApp() (*App, error) {
 		log.Println("DB: DATABASE_URL 未設定，跳過本地資料庫")
 	}
 
-	return &App{
+	app = &App{
 		Flickr:                f,
 		Licenses:              licenses,
 		Tags:                  tags,
 		UserID:                userID,
 		TplIndex:              tplIndex,
 		TplPhoto:              tplPhoto,
+		TplList:               tplList,
+		TplCards:              tplCards,
 		TplSitemap:            tplSitemap,
 		HashCache:             make(map[string]string),
 		Version:               siteVersion(),
@@ -245,7 +266,8 @@ func NewApp() (*App, error) {
 		SitemapCacheTTL:       30 * time.Minute,
 		FeedCacheTTL:          30 * time.Minute,
 		flickrSem:             make(chan struct{}, maxConcurrentFlickr),
-	}, nil
+	}
+	return app, nil
 }
 
 type appError struct {

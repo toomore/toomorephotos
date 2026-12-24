@@ -107,6 +107,8 @@ func main() {
 
 	http.HandleFunc("/", app.index)
 	http.HandleFunc("/p/", app.photo)
+	http.HandleFunc("/t/{$}", app.tagIndexPage)
+	http.HandleFunc("/t/{tag}", app.tag)
 	http.HandleFunc("/sitemap/", app.sitemap)
 	http.HandleFunc("/rss", app.rss)
 	http.HandleFunc("/atom", app.atom)
