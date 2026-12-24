@@ -1,45 +1,36 @@
 {{define "content"}}
-        <p style="margin-bottom:5px;"><a class="photo-blur-anchor" href="//www.flickr.com/photos/toomore/{{.Photo.ID}}">
-            <span class="photo-blur-wrapper" style="padding-bottom:{{.PaddingBottomPercent}}%;" data-width="{{.Width}}" data-height="{{.Height}}" data-padding-bottom="{{.PaddingBottomPercent}}">
-                <span class="photo-blur-inner">
-                    <img class="photo-blur-placeholder" src="/f/m/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg" alt="">
-                    <img class="photo-main-img"
-                        alt="{{if .Photo.Title.Content}}{{.Photo.Title.Content}}{{else}}{{.Photo.Description.Content | isAltDesc}}{{end}} Photo by Toomore"
-                        src="/f/b/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
-                </span>
-            </span>
-            <span class="visually-hidden">（在 Flickr 檢視）</span>
-        </a></p>
-        {{if .Photo.Title.Content}}<h1 class="photo-title">{{.Photo.Title.Content}}</h1>{{end}}
-        <p>{{.Photo.Description.Content | isHTML}}</p>
-        <p class="align-center"><small>{{range .Photo.Tags.Tag }}<span>#{{.Raw}}</span> {{end}}</small></p>
-        <p class="align-center"><small lang="en">Photo by <a href="//www.flickr.com/photos/toomore/{{.Photo.ID}}">Toomore</a> / <a href="{{.Photo.License | licensesURL}}">{{.Photo.License | licensesName}}</a></small></p>
-        <p><ins class="adsbygoogle"
-             style="display:block"
-             data-ad-client="ca-pub-8083183430499740"
-             data-ad-slot="3449177341"
-             data-ad-format="link"
-             data-full-width-responsive="true"></ins></p>
-        {{if and .Photo.Location.Latitude .Photo.Location.Longitude .MapboxToken}}
-        <p class="align-center"><a href="https://www.google.com/maps?q={{.Photo.Location.Latitude}},{{.Photo.Location.Longitude}}&amp;z=16"><img width="300" height="200" style="border-radius:3px;" src="/maps/{{.Photo.Location.Longitude}},{{.Photo.Location.Latitude}},16,0/300x200" alt="拍攝地點地圖（在 Google Maps 開啟）"></a></p>
+    <article>
+        <a class="frame photo-frame" style="--w:{{.Width}};--h:{{.Height}}" href="/f/b/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
+            <img class="frame-placeholder" src="/f/m/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg" alt="">
+            <img class="frame-img" fetchpriority="high"
+                alt="{{if .Photo.Title.Content}}{{.Photo.Title.Content}}{{else}}{{.Photo.Description.Content | isAltDesc}}{{end}} Photo by Toomore"
+                src="/f/b/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
+            <span class="visually-hidden">（放大檢視）</span>
+        </a>
+        {{if or .Prev .Next}}
+        <nav class="pager" aria-label="前後照片">
+            {{with .Prev}}<a rel="prev" href="/p/{{.ID}}-{{.Title | replaceHover}}">← 上一張</a>{{else}}<span></span>{{end}}
+            {{with .Next}}<a rel="next" href="/p/{{.ID}}-{{.Title | replaceHover}}">下一張 →</a>{{end}}
+        </nav>
         {{end}}
-        {{if .RelatedPhotos}}
-        <h2 class="section-title">更多同類型作品</h2>
-        <div class="related-photos" style="text-align:center;">
-            {{range .RelatedPhotos}}
-            {{if .Ispublic}}<a href="/p/{{.ID}}-{{.Title | replaceHover}}"><img loading="lazy" alt="{{.Title}} Photo by Toomore" src="/f/q/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg"></a>{{end}}
+        <div class="text">
+            {{if .Photo.Title.Content}}<h1 class="photo-title">{{.Photo.Title.Content}}</h1>{{end}}
+            <p class="photo-desc">{{.Photo.Description.Content | isHTML}}</p>
+            {{with .Trip}}<p class="trip">收錄於 <a href="{{.URL}}">{{.Title}}</a>（{{.Count}} 張）</p>{{end}}
+            <p class="tags">{{range .Photo.Tags.Tag}}<a href="{{.Raw | tagURL}}">#{{.Raw}}</a> {{end}}</p>
+            <p class="credit" lang="en">Photo by <a href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">Toomore on Flickr</a> / <a href="{{.Photo.License | licensesURL}}">{{.Photo.License | licensesName}}</a></p>
+            {{if and .Photo.Location.Latitude .Photo.Location.Longitude .MapboxToken}}
+            <p class="map"><a href="https://www.google.com/maps?q={{.Photo.Location.Latitude}},{{.Photo.Location.Longitude}}&amp;z=16"><img width="300" height="200" loading="lazy" src="/maps/{{.Photo.Location.Longitude}},{{.Photo.Location.Latitude}},16,0/300x200" alt="拍攝地點地圖（在 Google Maps 開啟）"></a></p>
             {{end}}
         </div>
-        {{end}}
-        <div>
-			<!-- photos -->
-			<ins class="adsbygoogle"
-				 style="display:block"
-				 data-ad-client="ca-pub-8083183430499740"
-				 data-ad-slot="4329274259"
-				 data-ad-format="auto"
-                 data-full-width-responsive="true"></ins>
-        </div>
+    </article>
+    {{if .RelatedPhotos}}
+    <section>
+        <h2 class="section-title">更多同類型作品</h2>
+        {{template "wall" .RelatedPhotos}}
+    </section>
+    {{end}}
+    <dialog class="viewer" aria-label="放大檢視"><img alt=""><button type="button" class="viewer-close" aria-label="關閉">×</button></dialog>
 {{end}}
 
 {{define "og" -}}
@@ -65,11 +56,43 @@
 {{define "js"}}
 <script>
 (function(){
-  var img = document.querySelector('.photo-main-img');
-  if (!img) return;
-  function show() { img.classList.add('loaded'); }
-  if (img.complete) show();
-  else img.addEventListener('load', show);
+  // 點照片在站內放大；沒有 JS 或 <dialog> 時，連結會直接打開圖檔。
+  var frame = document.querySelector('.photo-frame'), box = document.querySelector('.viewer');
+  if (!frame || !box || !box.showModal) return;
+  frame.addEventListener('click', function(e){
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    var img = box.querySelector('img');
+    img.src = frame.href;
+    img.alt = frame.querySelector('.frame-img').alt;
+    box.showModal();
+  });
+  box.addEventListener('click', function(){ box.close(); });
+})();
+(function(){
+  // 鍵盤左右鍵與手指左右滑切換照片；網頁放大檢視時的拖曳不算。
+  function go(rel) {
+    var a = document.querySelector('.pager a[rel=' + rel + ']');
+    if (a) location.href = a.href;
+  }
+  document.addEventListener('keydown', function(e){
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.key === 'ArrowLeft') go('prev');
+    if (e.key === 'ArrowRight') go('next');
+  });
+  var frame = document.querySelector('.photo-frame'), x = null, y = 0;
+  if (!frame) return;
+  frame.addEventListener('touchstart', function(e){
+    var zoomed = window.visualViewport && visualViewport.scale > 1.01;
+    x = e.touches.length === 1 && !zoomed ? e.touches[0].clientX : null;
+    y = e.touches[0].clientY;
+  }, {passive: true});
+  frame.addEventListener('touchend', function(e){
+    if (x === null) return;
+    var dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+    x = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx > 0 ? 'prev' : 'next');
+  }, {passive: true});
 })();
 </script>
 <script>

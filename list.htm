@@ -1,0 +1,24 @@
+{{define "content"}}
+    <h1 class="page-title">{{.Title}}</h1>
+    <p class="page-intro">{{with .Intro}}{{.}} · {{end}}{{.Total}} 張{{if gt .Pages 1}} · 第 {{.Page}} / {{.Pages}} 頁{{end}}</p>
+    {{range .Sections}}
+    {{if .Heading}}<h2 class="section-title">{{.Heading}}</h2>{{end}}
+    {{template "wall" .Photos}}
+    {{end}}
+    {{if or .PrevURL .NextURL}}
+    <nav class="pager" aria-label="分頁">
+        {{if .PrevURL}}<a rel="prev" href="{{.PrevURL}}">← 較新的照片</a>{{else}}<span></span>{{end}}
+        {{if .NextURL}}<a rel="next" href="{{.NextURL}}">較早的照片 →</a>{{end}}
+    </nav>
+    {{end}}
+{{end}}
+
+{{define "og"}}
+    <title>{{.Title}} - Toomore Photos</title>
+    <meta name="description" content="{{.Title}}，{{with .Intro}}{{.}}，{{end}}{{.Total}} 張照片。Photo by Toomore{{""}}">
+    <meta property="og:title" content="{{.Title}} - Toomore Photos">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://photos.toomore.net{{.URL}}">
+    <meta property="og:site_name" content="Toomore Photos">
+    <link rel="canonical" href="https://photos.toomore.net{{.URL}}">
+{{end}}

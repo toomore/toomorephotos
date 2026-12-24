@@ -50,7 +50,7 @@ func (a *App) serveSingle(pattern string, filename string) {
 func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	logs(r, "")
 	modValue := tagIndex(r.URL.Query().Get("t"), len(a.Tags), time.Now())
-	etagStr := fmt.Sprintf("W/\"%d-%s-%d\"", modValue, a.Tags[modValue], time.Now().YearDay())
+	etagStr := fmt.Sprintf("W/\"%d-%s-%d-%s\"", modValue, a.Tags[modValue], time.Now().YearDay(), a.Version)
 
 	w.Header().Set("X-Tags", a.Tags[modValue])
 	w.Header().Set("X-Github", "github.com/toomore/toomorephotos")
@@ -61,31 +61,47 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("ETag", etagStr)
 		w.Header().Set("Cache-Control", "max-age=120")
-		result := a.getCachedFromSearch(a.Tags[modValue])
-		wall := dailyPick(result, a.Tags[modValue], time.Now().YearDay(), indexPhotoCount)
-		prefetch := wall
-		if len(prefetch) > indexPrefetchCount {
-			prefetch = prefetch[:indexPrefetchCount]
+		c := a.catalog()
+		var result []tile
+		if c != nil {
+			result = c.Tagged(a.Tags[modValue])
 		}
-		allPhotos := a.getCachedAllPhotos()
-		var featured *jsonstruct.Photo
-		if len(allPhotos) > 0 {
-			f := allPhotos[time.Now().YearDay()%len(allPhotos)]
+		if len(result) == 0 {
+			result = publicTiles(a.getCachedFromSearch(a.Tags[modValue]))
+		}
+		wall := dailyPick(result, a.Tags[modValue], time.Now().YearDay(), indexPhotoCount)
+		var featured *tile
+		if c != nil {
+			if len(c.picks) >= minFeaturedPicks {
+				featured = &c.picks[time.Now().YearDay()%len(c.picks)]
+			} else {
+				featured = &c.photos[time.Now().YearDay()%len(c.photos)].tile
+			}
+		} else if all := publicTiles(a.getCachedAllPhotos()); len(all) > 0 {
+			f := all[time.Now().YearDay()%len(all)]
+			f.W, f.H, _ = a.getCachedPhotosGetSizes(f.ID)
 			featured = &f
 		}
-		var featuredWidth, featuredHeight int64
-		if featured != nil {
-			if w, h, ok := a.getCachedPhotosGetSizes(featured.ID); ok {
-				featuredWidth, featuredHeight = w, h
-			}
+		if featured != nil && (featured.W <= 0 || featured.H <= 0) {
+			f := *featured
+			f.W, f.H = fallbackWidth, fallbackHeight
+			featured = &f
 		}
 		data := struct {
-			R              []jsonstruct.Photo
-			L              []jsonstruct.Photo
-			Featured       *jsonstruct.Photo
-			FeaturedWidth  int64
-			FeaturedHeight int64
-		}{wall, prefetch, featured, featuredWidth, featuredHeight}
+			R          []tile
+			L          []tile
+			Featured   *tile
+			Theme      string
+			ThemeURL   string
+			ThemeCount int
+			Themes     []link
+		}{
+			R: wall, L: wall[:min(len(wall), indexPrefetchCount)], Featured: featured,
+			Theme: c.tagLabel(a.Tags[modValue]), ThemeCount: len(result), Themes: a.themes(c),
+		}
+		if c != nil {
+			data.ThemeURL = tagURL(a.Tags[modValue])
+		}
 		if err := a.TplIndex.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -94,6 +110,10 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
+	// fallbackWidth and fallbackHeight shape the frame (4:3) when a photo's size
+	// is unknown.
+	fallbackWidth  = 1024
+	fallbackHeight = 768
 	// indexPhotoCount caps the wall. A tag can hold thousands of photos, and
 	// rendering all of them made the homepage 539 KB for "japan".
 	indexPhotoCount = 100
@@ -108,7 +128,7 @@ const (
 // It walks the list with a fixed stride rather than shuffling a copy: the
 // homepage is the hottest page here, and copying a few thousand structs per
 // request is the kind of allocation the 2026-07 memory incident was made of.
-func dailyPick(photos []jsonstruct.Photo, tag string, day, n int) []jsonstruct.Photo {
+func dailyPick[T any](photos []T, tag string, day, n int) []T {
 	total := len(photos)
 	if total <= n {
 		return photos
@@ -131,7 +151,7 @@ func dailyPick(photos []jsonstruct.Photo, tag string, day, n int) []jsonstruct.P
 		}
 	}
 
-	picked := make([]jsonstruct.Photo, 0, n)
+	picked := make([]T, 0, n)
 	for i := 0; i < n; i++ {
 		picked = append(picked, photos[(start+i*stride)%total])
 	}
@@ -175,10 +195,30 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 
 	var etaghex hash.Hash
 	var etagStr string
+	var prev, next *tile
+	var related []tile
+	var trip *Trip
 	if photoinfo.Common.Stat == "ok" {
 		etaghex = md5.New()
 		io.WriteString(etaghex, photoinfo.Photo.Title.Content)
 		io.WriteString(etaghex, photoinfo.Photo.Description.Content)
+		io.WriteString(etaghex, a.Version)
+		c := a.catalog()
+		if c != nil {
+			prev, next = c.Neighbors(photono)
+			related = c.Related(photono)
+			if p := c.byID[photono]; p != nil && p.trip != nil {
+				trip = p.trip
+				fmt.Fprintf(etaghex, "%s %d|", trip.Slug, trip.Count())
+			}
+		}
+		// The links around the photo change when new work is uploaded.
+		for _, t := range append([]*tile{prev, next}, tilePtrs(related)...) {
+			if t != nil {
+				io.WriteString(etaghex, t.ID)
+			}
+			io.WriteString(etaghex, "|") // keeps "only prev" apart from "only next"
+		}
 		etagStr = fmt.Sprintf("W/\"%x\"", etaghex.Sum(nil))
 	} else {
 		a.notFound(w, r)
@@ -198,32 +238,39 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 	} else {
 		w.Header().Set("ETag", etagStr)
-		width, height := int64(0), int64(0)
+		width, height := int64(fallbackWidth), int64(fallbackHeight)
 		if w, h, ok := a.getCachedPhotosGetSizes(photono); ok {
 			width, height = w, h
 		}
-		paddingBottomPercent := 75.0 // 4:3 fallback
-		if width > 0 && height > 0 {
-			paddingBottomPercent = float64(height) / float64(width) * 100
+		if len(related) == 0 {
+			var tagRaws []string
+			for _, t := range photoinfo.Photo.Tags.Tag {
+				tagRaws = append(tagRaws, t.Raw)
+			}
+			related = publicTiles(a.getCachedRelatedPhotos(photono, tagRaws))
 		}
-		var tagRaws []string
-		for _, t := range photoinfo.Photo.Tags.Tag {
-			tagRaws = append(tagRaws, t.Raw)
-		}
-		relatedPhotos := a.getCachedRelatedPhotos(photono, tagRaws)
 		data := struct {
-			Photo                interface{}
-			Width                int64
-			Height               int64
-			PaddingBottomPercent float64
-			RelatedPhotos        []jsonstruct.Photo
-			MapboxToken          string
-		}{photoinfo.Photo, width, height, paddingBottomPercent, relatedPhotos, a.MapboxToken}
+			Photo         interface{}
+			Width         int64
+			Height        int64
+			RelatedPhotos []tile
+			Prev, Next    *tile
+			Trip          *Trip
+			MapboxToken   string
+		}{photoinfo.Photo, width, height, related, prev, next, trip, a.MapboxToken}
 		if err := a.TplPhoto.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}
+}
+
+func tilePtrs(ts []tile) []*tile {
+	out := make([]*tile, len(ts))
+	for i := range ts {
+		out[i] = &ts[i]
+	}
+	return out
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
@@ -232,10 +279,30 @@ func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 	for i := range a.Tags {
 		tags[i] = i
 	}
+	var pages []string
+	if c := a.catalog(); c != nil {
+		for _, l := range a.nav() {
+			pages = append(pages, l.URL)
+		}
+		for _, t := range c.trips {
+			pages = append(pages, t.URL())
+		}
+		for _, group := range gearGroups {
+			for _, g := range group.Items {
+				if len(c.withGear(g)) > 0 {
+					pages = append(pages, "/gear/"+g.Slug)
+				}
+			}
+		}
+		for _, l := range a.themes(c) {
+			pages = append(pages, l.URL)
+		}
+	}
 	data := struct {
-		R []jsonstruct.Photo
-		T []int
-	}{result, tags}
+		R     []jsonstruct.Photo
+		T     []int
+		Pages []string
+	}{result, tags, pages}
 	if err := a.TplSitemap.Execute(w, data); err != nil {
 		log.Printf("template execute error: %v", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)

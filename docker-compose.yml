@@ -18,7 +18,7 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    volumes: ["./tags.txt:/app/tags.txt:ro"]
+    volumes: ["./tags.txt:/app/tags.txt:ro", "./picks.list:/app/picks.list:ro"]
 
   postgres:
     image: postgres:17-alpine

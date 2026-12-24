@@ -5,51 +5,24 @@
 
 {{define "content"}}
     <h1 class="visually-hidden">Toomore Photos</h1>
-    {{if .Featured}}
-    <div class="daily-featured">
-      <div class="featured-container">
-        <a class="featured-blur-anchor" href="/p/{{.Featured.ID}}-{{.Featured.Title | replaceHover}}">
-          <span class="featured-blur-wrapper">
-            <img class="featured-blur-placeholder"
-                 src="/f/m/{{.Featured.Farm}}/{{.Featured.Server}}/{{.Featured.Secret}}/{{.Featured.ID}}.jpg"
-                 alt=""
-                 {{- if and .FeaturedWidth .FeaturedHeight}} width="{{.FeaturedWidth}}" height="{{.FeaturedHeight}}"{{end}}>
-            <img class="featured-main-img"
-                 alt="{{.Featured.Title}} Photo by Toomore"
-                 src="/f/b/{{.Featured.Farm}}/{{.Featured.Server}}/{{.Featured.Secret}}/{{.Featured.ID}}.jpg"
-                 {{- if and .FeaturedWidth .FeaturedHeight}} width="{{.FeaturedWidth}}" height="{{.FeaturedHeight}}"{{end}}>
-          </span>
-          <p class="daily-featured-title">{{.Featured.Title}}</p>
-        </a>
-      </div>
-    </div>
+    {{with .Featured}}
+    <a class="featured" href="/p/{{.ID}}-{{.Title | replaceHover}}">
+        <span class="frame" style="--w:{{.W}};--h:{{.H}}">
+            <img class="frame-placeholder" src="/f/m/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg" alt="">
+            <img class="frame-img" fetchpriority="high" alt="{{.Title}} Photo by Toomore" src="/f/b/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg">
+        </span>
+        <span class="featured-title">{{.Title}}</span>
+    </a>
     {{end}}
-    <div class="wall" style="text-align:center;">
-        {{range .R}}
-        {{if .Ispublic}}<a href="/p/{{.ID}}-{{.Title | replaceHover}}"><img loading="lazy" alt="{{.Title}} Photo by Toomore" src="/f/q/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg"></a>{{end}}{{end}}
+    <div class="section-head">
+        <h2 class="section-title">{{.Theme}}</h2>
+        {{if .ThemeURL}}<a href="{{.ThemeURL}}">看全部 {{.ThemeCount}} 張</a>{{end}}
     </div>
-    <div>
-        <!-- photos -->
-        <ins class="adsbygoogle"
-             style="display:block"
-             data-ad-client="ca-pub-8083183430499740"
-             data-ad-slot="2332015727"
-             data-ad-format="auto"
-             data-full-width-responsive="true"></ins>
-    </div>
-{{end}}
-
-{{define "js"}}
-    <script>
-(function(){
-  var img = document.querySelector('.featured-main-img');
-  if (!img) return;
-  function show() { img.classList.add('loaded'); }
-  img.addEventListener('load', show);
-  img.addEventListener('error', show);
-  if (img.complete) show();
-})();
-    </script>
+    {{template "wall" .R}}
+    {{if .Themes}}
+    <h2 class="section-title">其他主題</h2>
+    <p class="tags">{{range .Themes}}<a href="{{.URL}}">{{.Label}} <small>{{.Count}}</small></a> {{end}}</p>
+    {{end}}
 {{end}}
 
 {{define "og" -}}

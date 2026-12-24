@@ -28,14 +28,17 @@ const (
 func newTestApp(t *testing.T, tags []string) *App {
 	t.Helper()
 	funcs := newTemplateFuncs(nil)
-	tplIndex := template.Must(template.Must(template.ParseFiles("./base.htm")).Funcs(funcs).ParseFiles("./index.htm"))
-	tplPhoto := template.Must(template.Must(template.ParseFiles("./base_2019.html")).Funcs(funcs).ParseFiles("./photo.htm"))
+	tplIndex := template.Must(parsePage(funcs, "./index.htm"))
+	tplPhoto := template.Must(parsePage(funcs, "./photo.htm"))
 
 	a := &App{
 		Tags:          tags,
 		UserID:        testUserID,
 		TplIndex:      tplIndex,
 		TplPhoto:      tplPhoto,
+		TplList:       template.Must(parsePage(funcs, "./list.htm")),
+		TplCards:      template.Must(parsePage(funcs, "./cards.htm")),
+		TplPicks:      template.Must(parsePage(funcs, "./picks.htm")),
 		PhotoPageExpr: regexp.MustCompile(`/p/([0-9]+)-?(.+)?`),
 		Cache:         cache.NewMemoryCache(),
 	}
@@ -237,7 +240,7 @@ func TestPhotoPageHeadingAndAlt(t *testing.T) {
 	if !strings.Contains(body, `alt="test Photo by Toomore"`) {
 		t.Errorf("main image alt should be title only")
 	}
-	if !strings.Contains(body, `role="main"`) {
+	if !strings.Contains(body, `<main>`) {
 		t.Errorf("photo page missing main landmark")
 	}
 }

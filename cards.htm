@@ -1,0 +1,27 @@
+{{define "content"}}
+    <h1 class="page-title">{{.Title}}</h1>
+    {{with .Intro}}<p class="page-intro">{{.}}</p>{{end}}
+    {{range .Sections}}
+    {{if or .Cards .Links}}
+    {{if .Heading}}<h2 class="section-title">{{.Heading}}</h2>{{end}}
+    {{if .Cards}}<div class="cards">
+        {{range .Cards}}<a class="card" href="{{.URL}}">
+            <img loading="lazy" alt="" src="/f/m/{{.Cover.Farm}}/{{.Cover.Server}}/{{.Cover.Secret}}/{{.Cover.ID}}.jpg">
+            <span class="card-title">{{.Title}}</span>
+            <span class="card-note">{{.Note}}</span>
+        </a>
+        {{end}}</div>{{end}}
+    {{if .Links}}<p class="tags">{{range .Links}}<a href="{{.URL}}">{{.Label}} <small>{{.Count}}</small></a> {{end}}</p>{{end}}
+    {{end}}
+    {{end}}
+{{end}}
+
+{{define "og"}}
+    <title>{{.Title}} - Toomore Photos</title>
+    <meta name="description" content="{{.Title}}{{with .Intro}}，{{.}}{{end}}。Photo by Toomore{{""}}">
+    <meta property="og:title" content="{{.Title}} - Toomore Photos">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://photos.toomore.net{{.URL}}">
+    <meta property="og:site_name" content="Toomore Photos">
+    <link rel="canonical" href="https://photos.toomore.net{{.URL}}">
+{{end}}

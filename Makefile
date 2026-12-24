@@ -3,7 +3,7 @@ build:
 	go build -v ./
 
 minify:
-	minify -o ./jquery.unveil.min.js ./jquery.unveil.js
+	minify -o ./site_min.css ./site.css
 	minify -o ./base_min.css ./base.css
 	minify -o ./base_photo_min.css ./base_photo.css
 
