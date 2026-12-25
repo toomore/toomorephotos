@@ -144,6 +144,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	app.Licenses.start(ctx, app.API, licenseRetry)
+
 	viewsDone := make(chan struct{})
 	if views != nil {
 		go func() {

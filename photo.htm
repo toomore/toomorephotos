@@ -18,7 +18,7 @@
             <p class="photo-desc">{{.Photo.Description.Content | isHTML}}</p>
             {{with .Trip}}<p class="trip">收錄於 <a href="{{.URL}}">{{.Title}}</a>（{{.Count}} 張）</p>{{end}}
             <p class="tags">{{range .Photo.Tags.Tag}}<a href="{{.Raw | tagURL}}">#{{.Raw}}</a> {{end}}</p>
-            <p class="credit" lang="en">Photo by <a href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">Toomore on Flickr</a> / <a href="{{.Photo.License | licensesURL}}">{{.Photo.License | licensesName}}</a></p>
+            <p class="credit" lang="en">Photo by <a href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">Toomore on Flickr</a>{{if .Photo.License | licensesName}} / <a href="{{.Photo.License | licensesURL}}">{{.Photo.License | licensesName}}</a>{{end}}</p>
             {{if and .Photo.Location.Latitude .Photo.Location.Longitude .MapboxToken}}
             <p class="map"><a href="https://www.google.com/maps?q={{.Photo.Location.Latitude}},{{.Photo.Location.Longitude}}&amp;z=16"><img width="300" height="200" loading="lazy" src="/maps/{{.Photo.Location.Longitude}},{{.Photo.Location.Latitude}},16,0/300x200" alt="拍攝地點地圖（在 Google Maps 開啟）"></a></p>
             {{end}}
@@ -47,7 +47,7 @@
     <meta name="format-detection" content="address=no">
     <meta name="format-detection" content="email=no">
     <link rel="canonical" href="https://photos.toomore.net{{.URL}}">
-    <link rel="copyright" href="{{.Photo.License | licensesURL}}">
+    {{with .Photo.License | licensesURL}}<link rel="copyright" href="{{.}}">{{end}}
     <link rel="prefetch" href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">
     <link rel="preload" as="image" href="/f/m/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
     <link rel="preload" as="image" href="/f/b/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">

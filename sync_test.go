@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/cache"
 	"github.com/toomore/toomorephotos/db"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 // flickrStub answers the three methods sync uses. info maps a photo id to the
@@ -131,7 +131,6 @@ func TestSyncUpdatesAndRemoves(t *testing.T) {
 	if _, w, h, _, _ := a.DB.GetPhoto(context.Background(), "1"); w != 1024 || h != 683 {
 		t.Errorf("取不到尺寸時原值被蓋掉: %dx%d", w, h)
 	}
-	a.Flickr = nil
 	if info := a.getCachedPhotosGetInfo("3"); info.Common.Stat == "ok" {
 		t.Error("移除的照片還看得到")
 	}
@@ -216,11 +215,11 @@ func TestFlickrAPIErrors(t *testing.T) {
 			t.Errorf("錯誤訊息洩漏金鑰: %v", err)
 		}
 	}
-	var sizes []jsonstruct.PhotoSize
+	var sizes []flickr.PhotoSize
 	if _, _, ok := pickSize(sizes); ok {
 		t.Error("沒有尺寸時 ok 應為 false")
 	}
-	sizes = []jsonstruct.PhotoSize{{Label: "Square", Width: "75", Height: "75"}, {Label: "Large", Width: "1024", Height: "683"}}
+	sizes = []flickr.PhotoSize{{Label: "Square", Width: "75", Height: "75"}, {Label: "Large", Width: "1024", Height: "683"}}
 	if w, h, ok := pickSize(sizes); !ok || w != 1024 || h != 683 {
 		t.Errorf("pickSize = %d %d %v", w, h, ok)
 	}

@@ -7,7 +7,7 @@ import (
 	"math/rand"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 // ownerIs1 keeps every list limited to one Flickr account, whatever rows the
@@ -18,9 +18,9 @@ const orderByPosted = `ORDER BY (info_json->'photo'->'dates'->>'posted')::bigint
 
 // GetPhoto returns PhotosGetInfo, width, height for a photo. ok is false if not
 // found; err is set only when the database could not answer.
-func (d *DB) GetPhoto(ctx context.Context, photoID string) (info jsonstruct.PhotosGetInfo, width, height int64, ok bool, err error) {
+func (d *DB) GetPhoto(ctx context.Context, photoID string) (info flickr.PhotosGetInfo, width, height int64, ok bool, err error) {
 	if d == nil || d.pool == nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false, nil
+		return flickr.PhotosGetInfo{}, 0, 0, false, nil
 	}
 	var infoJSON []byte
 	err = d.pool.QueryRow(ctx,
@@ -28,13 +28,13 @@ func (d *DB) GetPhoto(ctx context.Context, photoID string) (info jsonstruct.Phot
 		photoID,
 	).Scan(&infoJSON, &width, &height)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false, nil
+		return flickr.PhotosGetInfo{}, 0, 0, false, nil
 	}
 	if err != nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false, err
+		return flickr.PhotosGetInfo{}, 0, 0, false, err
 	}
 	if err := json.Unmarshal(infoJSON, &info); err != nil {
-		return jsonstruct.PhotosGetInfo{}, 0, 0, false, err
+		return flickr.PhotosGetInfo{}, 0, 0, false, err
 	}
 	return info, width, height, true, nil
 }
@@ -42,7 +42,7 @@ func (d *DB) GetPhoto(ctx context.Context, photoID string) (info jsonstruct.Phot
 // UpsertPhoto inserts or updates a photo and its tags in one transaction, so
 // readers never see a photo with only some of its tags. A zero size means
 // unknown and leaves the stored one alone.
-func (d *DB) UpsertPhoto(ctx context.Context, photoID string, info jsonstruct.PhotosGetInfo, width, height int64) error {
+func (d *DB) UpsertPhoto(ctx context.Context, photoID string, info flickr.PhotosGetInfo, width, height int64) error {
 	if d == nil || d.pool == nil {
 		return nil
 	}
@@ -149,10 +149,10 @@ func (d *DB) BackfillTakenReal(ctx context.Context) (withDate, total int, err er
 	return withDate, total, nil
 }
 
-// photoInfoToPhoto converts PhotosGetInfo.Photo to jsonstruct.Photo for list display.
-func photoInfoToPhoto(info *jsonstruct.PhotosGetInfo) jsonstruct.Photo {
+// photoInfoToPhoto converts PhotosGetInfo.Photo to flickr.Photo for list display.
+func photoInfoToPhoto(info *flickr.PhotosGetInfo) flickr.Photo {
 	p := info.Photo
-	return jsonstruct.Photo{
+	return flickr.Photo{
 		ID:       p.ID,
 		Owner:    p.Owner.Nsid,
 		Title:    p.Title.Content,
@@ -164,7 +164,7 @@ func photoInfoToPhoto(info *jsonstruct.PhotosGetInfo) jsonstruct.Photo {
 }
 
 // GetPhotosByTag returns the owner's photos with the given tag, ordered by date-posted-desc.
-func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]jsonstruct.Photo, error) {
+func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]flickr.Photo, error) {
 	if d == nil || d.pool == nil {
 		return nil, nil
 	}
@@ -181,13 +181,13 @@ func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]jsonstr
 		return nil, err
 	}
 	defer rows.Close()
-	var result []jsonstruct.Photo
+	var result []flickr.Photo
 	for rows.Next() {
 		var infoJSON []byte
 		if err := rows.Scan(&infoJSON); err != nil {
 			return nil, err
 		}
-		var info jsonstruct.PhotosGetInfo
+		var info flickr.PhotosGetInfo
 		if err := json.Unmarshal(infoJSON, &info); err != nil {
 			continue
 		}
@@ -202,7 +202,7 @@ func (d *DB) GetPhotosByTag(ctx context.Context, ownerID, tag string) ([]jsonstr
 }
 
 // GetAllPhotos returns all of the owner's photos ordered by date-posted-desc.
-func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]jsonstruct.Photo, error) {
+func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]flickr.Photo, error) {
 	if d == nil || d.pool == nil {
 		return nil, nil
 	}
@@ -214,13 +214,13 @@ func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]jsonstruct.Pho
 		return nil, err
 	}
 	defer rows.Close()
-	var result []jsonstruct.Photo
+	var result []flickr.Photo
 	for rows.Next() {
 		var infoJSON []byte
 		if err := rows.Scan(&infoJSON); err != nil {
 			return nil, err
 		}
-		var info jsonstruct.PhotosGetInfo
+		var info flickr.PhotosGetInfo
 		if err := json.Unmarshal(infoJSON, &info); err != nil {
 			continue
 		}
@@ -235,7 +235,7 @@ func (d *DB) GetAllPhotos(ctx context.Context, ownerID string) ([]jsonstruct.Pho
 }
 
 // GetRelatedPhotos returns related photos: same tags first, then other tags, shuffled.
-func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID string, tagRaws []string, allTags []string, limit int) ([]jsonstruct.Photo, error) {
+func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID string, tagRaws []string, allTags []string, limit int) ([]flickr.Photo, error) {
 	if d == nil || d.pool == nil || len(tagRaws) == 0 {
 		return nil, nil
 	}
@@ -247,7 +247,7 @@ func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID strin
 	for _, t := range tagRaws {
 		tagSet[t] = true
 	}
-	var sameTag []jsonstruct.Photo
+	var sameTag []flickr.Photo
 	for _, tag := range tagRaws {
 		photos, err := d.GetPhotosByTag(ctx, ownerID, tag)
 		if err != nil {
@@ -261,7 +261,7 @@ func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID strin
 	}
 	// Dedupe by ID
 	seen := make(map[string]bool)
-	var deduped []jsonstruct.Photo
+	var deduped []flickr.Photo
 	for _, p := range sameTag {
 		if !seen[p.ID] {
 			seen[p.ID] = true
@@ -281,7 +281,7 @@ func (d *DB) GetRelatedPhotos(ctx context.Context, ownerID, excludePhotoID strin
 			otherTags = append(otherTags, t)
 		}
 	}
-	var otherTag []jsonstruct.Photo
+	var otherTag []flickr.Photo
 	if len(otherTags) > 0 {
 		var h uint32
 		for _, c := range excludePhotoID {

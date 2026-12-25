@@ -15,10 +15,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/flickr"
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/cache"
 	"github.com/toomore/toomorephotos/db"
+	"github.com/toomore/toomorephotos/flickr"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -44,9 +43,8 @@ const (
 )
 
 type App struct {
-	Flickr        *flickr.Flickr
 	API           *flickrAPI
-	Licenses      map[string]jsonstruct.License
+	Licenses      *licenseTable
 	Tags          []string
 	UserID        string
 	TplIndex      *template.Template
@@ -127,7 +125,7 @@ func siteVersion() string {
 	return hex.EncodeToString(h.Sum(nil)[:5])
 }
 
-func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
+func newTemplateFuncs(licenses *licenseTable) template.FuncMap {
 	version := siteVersion()
 	return template.FuncMap{
 		"photoURL":    photoURL,
@@ -151,7 +149,7 @@ func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
 		"replaceHover": func(content string) string {
 			return strings.Replace(content, " ", "-", -1)
 		},
-		"toKeywords": func(data jsonstruct.Tags) string {
+		"toKeywords": func(data flickr.Tags) string {
 			str := make([]string, len(data.Tag))
 			for i, tag := range data.Tag {
 				str[i] = tag.Raw
@@ -159,10 +157,10 @@ func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
 			return strings.Join(str, ",")
 		},
 		"licensesName": func(lno string) string {
-			return licenses[lno].Name
+			return licenses.get(lno).Name
 		},
 		"licensesURL": func(lno string) string {
-			return licenses[lno].URL
+			return licenses.get(lno).URL
 		},
 		"iso8601": func(stamp string) string {
 			ts, err := time.Parse("2006-01-02 15:04:05", stamp)
@@ -185,25 +183,15 @@ func NewApp() (*App, error) {
 	}
 	log.Println("Tags:", tags)
 
-	requiredEnv := []string{"FLICKRAPIKEY", "FLICKRSECRET", "FLICKRUSER"}
+	requiredEnv := []string{"FLICKRAPIKEY", "FLICKRUSER"}
 	for _, key := range requiredEnv {
 		if os.Getenv(key) == "" {
 			return nil, &appError{msg: "缺少必要環境變數 " + key + "，請設定後再啟動"}
 		}
 	}
 
-	f := flickr.NewFlickr(os.Getenv("FLICKRAPIKEY"), os.Getenv("FLICKRSECRET"))
 	userID := os.Getenv("FLICKRUSER")
-
-	licenses := make(map[string]jsonstruct.License)
-	for _, data := range f.PhotosLicensesGetInfo().Licenses.License {
-		if data.URL == "" {
-			data.URL = "https://toomore.net/"
-		}
-		licenseID := strconv.FormatInt(data.ID, 10)
-		licenses[licenseID] = data
-	}
-	log.Printf("Licenses: %+v", licenses)
+	licenses := &licenseTable{} // main fills it
 
 	var app *App // set before the first request is served
 	funcs := newTemplateFuncs(licenses)
@@ -248,7 +236,6 @@ func NewApp() (*App, error) {
 	}
 
 	app = &App{
-		Flickr:                f,
 		API:                   newFlickrAPI(os.Getenv("FLICKRAPIKEY")),
 		Licenses:              licenses,
 		Tags:                  tags,

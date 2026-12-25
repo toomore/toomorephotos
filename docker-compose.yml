@@ -8,7 +8,6 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       - FLICKRAPIKEY=${FLICKRAPIKEY}
-      - FLICKRSECRET=${FLICKRSECRET}
       - FLICKRUSER=${FLICKRUSER}
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=${DATABASE_URL:-postgres://toomorephotos:toomorephotos@postgres:5432/toomorephotos?sslmode=disable}

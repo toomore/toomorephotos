@@ -38,7 +38,6 @@ make build
 
 # 3. Set environment variables (see below)
 export FLICKRAPIKEY=...
-export FLICKRSECRET=...
 export FLICKRUSER=...
 
 # 4. Create tags.txt (one tag per line)
@@ -54,7 +53,6 @@ export FLICKRUSER=...
 | Variable | Description |
 |----------|-------------|
 | FLICKRAPIKEY | Flickr API Key |
-| FLICKRSECRET | Flickr API Secret |
 | FLICKRUSER | Flickr User ID |
 | REDIS_URL | (Optional) Redis URL for persistent cache, e.g. `redis://localhost:6379`. If not set, uses in-memory cache. |
 | DATABASE_URL | (Optional) PostgreSQL URL for local photo metadata. If set, app uses DB first and fallback to Flickr API. If not set, uses Flickr + cache only. |
@@ -88,7 +86,6 @@ Redis/記憶體快取的有效時間（未設定 REDIS_URL 時使用記憶體）
 ```bash
 # 1. Set environment variables (or use .env file)
 export FLICKRAPIKEY=...
-export FLICKRSECRET=...
 export FLICKRUSER=...
 
 # 2. (Optional) Create tags.txt and uncomment volumes in docker-compose.yml for custom tags

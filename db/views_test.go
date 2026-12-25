@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 // TestViewsSQL exercises the view queries against a real PostgreSQL, because
@@ -87,8 +87,7 @@ func TestGetPhotosByTagIsCaseInsensitive(t *testing.T) {
 		t.Fatalf("TRUNCATE: %v", err)
 	}
 
-	// jsonstruct 的 tag 型別未匯出，只能從 JSON 還原
-	var info jsonstruct.PhotosGetInfo
+	var info flickr.PhotosGetInfo
 	raw := `{"photo":{"id":"555","secret":"s","server":"1","farm":6,
 	          "owner":{"nsid":"ME"},
 	          "title":{"_content":"t"},

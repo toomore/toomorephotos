@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 func TestFeedImageURL(t *testing.T) {
 	a := newTestApp(t, []string{"a"})
-	feed := a.createFeeds([]jsonstruct.Photo{{ID: testPhotoID, Title: "test"}})
+	feed := a.createFeeds([]flickr.Photo{{ID: testPhotoID, Title: "test"}})
 
 	// nginx only proxies `location ~ /f/(b|q|m)/farm/server/secret/id.jpg` to
 	// Flickr; any other /f/ path falls through to the Go index page.

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/cache"
 	"github.com/toomore/toomorephotos/db"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 const foreignPhotoID = "999"
@@ -63,7 +63,7 @@ func TestForeignPhotoIsNotCached(t *testing.T) {
 		t.Errorf("status = %d, want 404", w.Code)
 	}
 
-	var info jsonstruct.PhotosGetInfo
+	var info flickr.PhotosGetInfo
 	if ok, _ := a.Cache.Get(context.Background(), "photo:"+foreignPhotoID, &info); ok {
 		t.Error("別人的照片被寫入快取")
 	}

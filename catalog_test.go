@@ -158,7 +158,7 @@ func TestTagPages(t *testing.T) {
 
 // Without a catalog a made-up tag must not turn into a Flickr search.
 func TestTagPageWithoutCatalog(t *testing.T) {
-	a := newTestApp(t, []string{"a"}) // a.Flickr is nil: any API call panics
+	a := newTestApp(t, []string{"a"}) // a.API is nil: any API call panics
 	mux := http.NewServeMux()
 	mux.HandleFunc("/t/{tag}", a.tag)
 	if w := get(mux, "/t/whatever"); w.Code != 404 {

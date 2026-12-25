@@ -175,16 +175,7 @@ func collectPhotoIDs(app *App) ([]string, error) {
 			return ids, nil
 		}
 	}
-	var ids []string
-	args := map[string]string{"sort": "date-posted-desc", "user_id": app.UserID}
-	for _, page := range app.Flickr.PhotosSearch(args) {
-		for _, p := range page.Photos.Photo {
-			if p.Ispublic != 0 {
-				ids = append(ids, p.ID)
-			}
-		}
-	}
-	return ids, nil
+	return app.API.publicPhotoIDs(ctx, app.UserID)
 }
 
 type archiveJob struct {
@@ -194,8 +185,6 @@ type archiveJob struct {
 // archiveOne fetches all sizes for one photo and downloads them concurrently.
 // dlGate is a shared global rate limiter consumed once per actual network download.
 func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.Time, opts archiveOpts) (got, skip, fail int) {
-	// Flickr returns "stat" at the top level, which PhotoSizes does not capture,
-	// so gate on whether any sizes actually came back rather than on Sizes.Stat.
 	dir := filepath.Join(root, "photos", id)
 	// Fast path: when only fetching originals, skip the API call entirely if the
 	// original is already on disk — keeps throttle-retry passes from re-scanning
@@ -205,7 +194,12 @@ func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.T
 			return 0, 1, 0
 		}
 	}
-	sizes := app.Flickr.PhotosGetSizes(id)
+	ctx := context.Background()
+	sizes, err := app.API.photoSizes(ctx, id)
+	if err != nil {
+		log.Printf("Archive: %s 跳過: %v", id, err)
+		return 0, 0, 1
+	}
 	if len(sizes.Sizes.Size) == 0 {
 		log.Printf("Archive: %s 跳過 (getSizes 無尺寸資料)", id)
 		return 0, 0, 1
@@ -244,8 +238,10 @@ func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.T
 
 	// Original fallback: build URL from PhotosGetInfo when getSizes lacks an "Original".
 	if !hasOriginal && !opts.SkipOriginal {
-		info := app.Flickr.PhotosGetInfo(id)
-		if info.Common.Stat == "ok" && info.Photo.Orgsecret != "" {
+		info, err := app.API.photoInfo(ctx, id)
+		if err != nil {
+			log.Printf("Archive: %s 取不到原圖資訊: %v", id, err)
+		} else if info.Photo.Orgsecret != "" {
 			ext := info.Photo.Orgformat
 			if ext == "" {
 				ext = "jpg"

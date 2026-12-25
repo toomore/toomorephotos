@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/db"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 const (
@@ -271,7 +271,7 @@ func tagURL(tag string) string {
 }
 
 // publicTiles converts a Flickr or DB list for the templates.
-func publicTiles(photos []jsonstruct.Photo) []tile {
+func publicTiles(photos []flickr.Photo) []tile {
 	var out []tile
 	for _, p := range photos {
 		if p.Ispublic != 0 {

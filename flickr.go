@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 func getTags(path string) ([]string, error) {
@@ -31,19 +31,14 @@ func getTags(path string) ([]string, error) {
 	return result, nil
 }
 
-func (a *App) fromSearch(tags string) []jsonstruct.Photo {
-	args := map[string]string{
-		"tags":     tags,
-		"tag_mode": "all",
-		"sort":     "date-posted-desc",
-		"user_id":  a.UserID,
+// searchFlickr is the fallback for when the DB cannot answer. A failure is an
+// empty list, which callers cache only briefly.
+func (a *App) searchFlickr(tags, mode string) []flickr.Photo {
+	photos, err := a.API.search(context.Background(), a.UserID, tags, mode)
+	if err != nil {
+		log.Println("search:", err)
 	}
-
-	var result []jsonstruct.Photo
-	for _, val := range a.Flickr.PhotosSearch(args) {
-		result = append(result, val.Photos.Photo...)
-	}
-	return result
+	return photos
 }
 
 // cacheTTLFor shortens the TTL of an empty answer so a single Flickr failure
@@ -55,10 +50,10 @@ func cacheTTLFor(n int, full time.Duration) time.Duration {
 	return full
 }
 
-func (a *App) getCachedFromSearch(tag string) []jsonstruct.Photo {
+func (a *App) getCachedFromSearch(tag string) []flickr.Photo {
 	ctx := context.Background()
 	key := "index:" + tag
-	var result []jsonstruct.Photo
+	var result []flickr.Photo
 	if ok, _ := a.Cache.Get(ctx, key, &result); ok {
 		return result
 	}
@@ -70,24 +65,24 @@ func (a *App) getCachedFromSearch(tag string) []jsonstruct.Photo {
 	}
 	v, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(defaultFlickrWait) {
-			return []jsonstruct.Photo(nil), nil
+			return []flickr.Photo(nil), nil
 		}
 		defer a.releaseFlickr()
-		photos := a.fromSearch(tag)
+		photos := a.searchFlickr(tag, "all")
 		_ = a.Cache.Set(ctx, key, photos, cacheTTLFor(len(photos), a.IndexCacheTTL))
 		return photos, nil
 	})
-	result, _ = v.([]jsonstruct.Photo)
+	result, _ = v.([]flickr.Photo)
 	return result
 }
 
 // getCachedPhotosGetInfo returns a photo's metadata; check Common.Stat. With a
 // database that is the only store: a cache in front of it kept showing old
 // titles, and removed photos, for up to 30 days after a sync.
-func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
+func (a *App) getCachedPhotosGetInfo(photoID string) flickr.PhotosGetInfo {
 	ctx := context.Background()
 	key := "photo:" + photoID
-	var info jsonstruct.PhotosGetInfo
+	var info flickr.PhotosGetInfo
 	if a.DB != nil {
 		dbInfo, _, _, ok, err := a.DB.GetPhoto(ctx, photoID)
 		if err != nil {
@@ -102,11 +97,11 @@ func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
 	missKey := "photomiss:" + photoID
 	var miss bool
 	if ok, _ := a.Cache.Get(ctx, missKey, &miss); ok {
-		return jsonstruct.PhotosGetInfo{}
+		return flickr.PhotosGetInfo{}
 	}
 	v, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(defaultFlickrWait) {
-			return jsonstruct.PhotosGetInfo{}, nil
+			return flickr.PhotosGetInfo{}, nil
 		}
 		fetched, err := a.API.photoInfo(ctx, photoID)
 		// Released before the nested sizes lookup below, which takes a slot of
@@ -117,11 +112,11 @@ func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
 		// on the wall, in the sitemap and in the feeds.
 		if errors.Is(err, errPhotoGone) || err == nil && fetched.Photo.Owner.Nsid != a.UserID {
 			_ = a.Cache.Set(ctx, missKey, true, photoMissTTL)
-			return jsonstruct.PhotosGetInfo{}, nil
+			return flickr.PhotosGetInfo{}, nil
 		}
 		if err != nil {
 			log.Println("photo info:", photoID, err)
-			return jsonstruct.PhotosGetInfo{}, nil
+			return flickr.PhotosGetInfo{}, nil
 		}
 		if a.DB == nil {
 			_ = a.Cache.Set(ctx, key, fetched, a.PhotoCacheTTL)
@@ -133,7 +128,7 @@ func (a *App) getCachedPhotosGetInfo(photoID string) jsonstruct.PhotosGetInfo {
 		}
 		return fetched, nil
 	})
-	info, _ = v.(jsonstruct.PhotosGetInfo)
+	info, _ = v.(flickr.PhotosGetInfo)
 	return info
 }
 
@@ -175,7 +170,7 @@ func (a *App) getCachedPhotosGetSizes(photoID string) (width, height int64, ok b
 	return 0, 0, false
 }
 
-func (a *App) getRelatedPhotos(photoID string, tagRaws []string) []jsonstruct.Photo {
+func (a *App) getRelatedPhotos(photoID string, tagRaws []string) []flickr.Photo {
 	if len(tagRaws) == 0 {
 		return nil
 	}
@@ -184,18 +179,10 @@ func (a *App) getRelatedPhotos(photoID string, tagRaws []string) []jsonstruct.Ph
 	const otherTagLimit = 4
 
 	// 1. Same-tag results
-	args := map[string]string{
-		"tags":     strings.Join(tagRaws, ","),
-		"tag_mode": "any",
-		"sort":     "date-posted-desc",
-		"user_id":  a.UserID,
-	}
-	var sameTag []jsonstruct.Photo
-	for _, page := range a.Flickr.PhotosSearch(args) {
-		for _, p := range page.Photos.Photo {
-			if p.ID != photoID && p.Ispublic != 0 {
-				sameTag = append(sameTag, p)
-			}
+	var sameTag []flickr.Photo
+	for _, p := range a.searchFlickr(strings.Join(tagRaws, ","), "any") {
+		if p.ID != photoID {
+			sameTag = append(sameTag, p)
 		}
 	}
 	rand.Shuffle(len(sameTag), func(i, j int) { sameTag[i], sameTag[j] = sameTag[j], sameTag[i] })
@@ -215,32 +202,23 @@ func (a *App) getRelatedPhotos(photoID string, tagRaws []string) []jsonstruct.Ph
 		}
 	}
 
-	var otherTag []jsonstruct.Photo
+	var otherTag []flickr.Photo
 	if len(otherTags) > 0 {
 		var h uint32
 		for _, c := range photoID {
 			h = h*31 + uint32(c)
 		}
 		pickTag := otherTags[int(h)%len(otherTags)]
-		otherArgs := map[string]string{
-			"tags":     pickTag,
-			"tag_mode": "all",
-			"sort":     "date-posted-desc",
-			"user_id":  a.UserID,
-		}
 		seen := make(map[string]bool)
 		for _, p := range sameTag {
 			seen[p.ID] = true
 		}
-	pageLoop:
-		for _, page := range a.Flickr.PhotosSearch(otherArgs) {
-			for _, p := range page.Photos.Photo {
-				if p.ID != photoID && p.Ispublic != 0 && !seen[p.ID] {
-					otherTag = append(otherTag, p)
-					seen[p.ID] = true
-					if len(otherTag) >= otherTagLimit {
-						break pageLoop
-					}
+		for _, p := range a.searchFlickr(pickTag, "all") {
+			if p.ID != photoID && !seen[p.ID] {
+				otherTag = append(otherTag, p)
+				seen[p.ID] = true
+				if len(otherTag) >= otherTagLimit {
+					break
 				}
 			}
 		}
@@ -255,10 +233,10 @@ func (a *App) getRelatedPhotos(photoID string, tagRaws []string) []jsonstruct.Ph
 	return merged
 }
 
-func (a *App) getCachedRelatedPhotos(photoID string, tagRaws []string) []jsonstruct.Photo {
+func (a *App) getCachedRelatedPhotos(photoID string, tagRaws []string) []flickr.Photo {
 	ctx := context.Background()
 	key := "related:" + photoID
-	var result []jsonstruct.Photo
+	var result []flickr.Photo
 	if ok, _ := a.Cache.Get(ctx, key, &result); ok {
 		return result
 	}
@@ -273,32 +251,21 @@ func (a *App) getCachedRelatedPhotos(photoID string, tagRaws []string) []jsonstr
 	// render the page without them.
 	v, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(relatedFlickrWait) {
-			return []jsonstruct.Photo(nil), nil
+			return []flickr.Photo(nil), nil
 		}
 		defer a.releaseFlickr()
 		photos := a.getRelatedPhotos(photoID, tagRaws)
-		_ = a.Cache.Set(ctx, key, photos, a.RelatedPhotosCacheTTL)
+		_ = a.Cache.Set(ctx, key, photos, cacheTTLFor(len(photos), a.RelatedPhotosCacheTTL))
 		return photos, nil
 	})
-	result, _ = v.([]jsonstruct.Photo)
+	result, _ = v.([]flickr.Photo)
 	return result
 }
 
-func (a *App) allPhotos(result *[]jsonstruct.Photo) {
-	args := map[string]string{
-		"sort":    "date-posted-desc",
-		"user_id": a.UserID,
-	}
-
-	for _, val := range a.Flickr.PhotosSearch(args) {
-		*result = append(*result, val.Photos.Photo...)
-	}
-}
-
-func (a *App) getCachedAllPhotos() []jsonstruct.Photo {
+func (a *App) getCachedAllPhotos() []flickr.Photo {
 	ctx := context.Background()
 	key := "sitemap"
-	var result []jsonstruct.Photo
+	var result []flickr.Photo
 	if ok, _ := a.Cache.Get(ctx, key, &result); ok {
 		return result
 	}
@@ -310,14 +277,13 @@ func (a *App) getCachedAllPhotos() []jsonstruct.Photo {
 	}
 	v, _, _ := a.flight.Do(key, func() (interface{}, error) {
 		if !a.acquireFlickr(defaultFlickrWait) {
-			return []jsonstruct.Photo(nil), nil
+			return []flickr.Photo(nil), nil
 		}
 		defer a.releaseFlickr()
-		var photos []jsonstruct.Photo
-		a.allPhotos(&photos)
+		photos := a.searchFlickr("", "")
 		_ = a.Cache.Set(ctx, key, photos, cacheTTLFor(len(photos), a.SitemapCacheTTL))
 		return photos, nil
 	})
-	result, _ = v.([]jsonstruct.Photo)
+	result, _ = v.([]flickr.Photo)
 	return result
 }
