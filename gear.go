@@ -95,6 +95,7 @@ func (a *App) gearIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Sections = append(data.Sections, s)
 	}
+	data.Image = firstCover(data.Sections...)
 	a.render(w, a.TplCards, data)
 }
 
@@ -105,7 +106,7 @@ func (a *App) gearPage(w http.ResponseWriter, r *http.Request) {
 		for _, group := range gearGroups {
 			for _, g := range group.Items {
 				if g.Slug == r.PathValue("slug") {
-					a.pagedList(w, r, g.Name, "/gear/"+g.Slug, c.withGear(g))
+					a.pagedList(w, r, c, g.Name, "/gear/"+g.Slug, c.withGear(g))
 					return
 				}
 			}

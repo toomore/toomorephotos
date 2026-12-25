@@ -34,14 +34,13 @@ COPY --from=builder --chown=app:app /app/toomorephotos \
                                     /app/cards.htm \
                                     /app/picks.htm \
                                     /app/picks.list \
-                                    /app/sitemap.htm \
                                     /app/site_min.css \
                                     /app/base_min.css \
                                     /app/base_photo_min.css \
                                     /app/favicon.ico \
                                     ./
 
-RUN echo -e "User-agent: *\nAllow: /" > robots.txt && \
+RUN echo -e "User-agent: *\nAllow: /\n\nSitemap: https://photos.toomore.net/sitemap/" > robots.txt && \
     echo "photo" > tags.txt && \
     chown app:app robots.txt tags.txt
 # tags.txt: provide via volume (./tags.txt) or it will use default

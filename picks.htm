@@ -2,7 +2,7 @@
     <h1 class="page-title">{{.Title}}</h1>
     <p class="page-intro">{{.Total}} 張</p>
     <div class="picks">
-        {{range .Sections}}{{range .Photos}}<a href="/p/{{.ID}}-{{.Title | replaceHover}}">
+        {{range .Sections}}{{range .Photos}}<a href="{{photoURL .ID .Title}}">
             <span class="frame" style="--w:{{if .W}}{{.W}}{{else}}1024{{end}};--h:{{if .H}}{{.H}}{{else}}683{{end}}"><img class="frame-img" loading="lazy" alt="{{.Title}} Photo by Toomore" src="/f/b/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg"></span>
             <span class="featured-title">{{.Title}}</span>
         </a>
@@ -13,6 +13,8 @@
     <title>{{.Title}} - Toomore Photos</title>
     <meta name="description" content="{{.Title}}，{{with .Intro}}{{.}}，{{end}}{{.Total}} 張照片。Photo by Toomore{{""}}">
     <meta property="og:title" content="{{.Title}} - Toomore Photos">
+    <meta property="og:description" content="{{.Title}}，{{with .Intro}}{{.}}，{{end}}{{.Total}} 張照片。Photo by Toomore{{""}}">
+    {{template "og-image" .Image}}
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://photos.toomore.net{{.URL}}">
     <meta property="og:site_name" content="Toomore Photos">

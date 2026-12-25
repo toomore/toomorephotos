@@ -10,8 +10,6 @@ import (
 	"os"
 	"strconv"
 	"time"
-
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 )
 
 func logs(r *http.Request, note string) {
@@ -198,20 +196,26 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 	var prev, next *tile
 	var related []tile
 	var trip *Trip
+	var pageTitle, pageDesc string
 	if photoinfo.Common.Stat == "ok" {
 		etaghex = md5.New()
 		io.WriteString(etaghex, photoinfo.Photo.Title.Content)
 		io.WriteString(etaghex, photoinfo.Photo.Description.Content)
 		io.WriteString(etaghex, a.Version)
 		c := a.catalog()
+		var known *catPhoto
 		if c != nil {
+			known = c.byID[photono]
 			prev, next = c.Neighbors(photono)
 			related = c.Related(photono)
-			if p := c.byID[photono]; p != nil && p.trip != nil {
-				trip = p.trip
+			if known != nil && known.trip != nil {
+				trip = known.trip
 				fmt.Fprintf(etaghex, "%s %d|", trip.Slug, trip.Count())
 			}
 		}
+		pageTitle = searchTitle(photoinfo.Photo.Title.Content, known)
+		pageDesc = searchDescription(photoinfo.Photo.Description.Content, known)
+		io.WriteString(etaghex, pageTitle+pageDesc)
 		// The links around the photo change when new work is uploaded.
 		for _, t := range append([]*tile{prev, next}, tilePtrs(related)...) {
 			if t != nil {
@@ -250,14 +254,15 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 			related = publicTiles(a.getCachedRelatedPhotos(photono, tagRaws))
 		}
 		data := struct {
-			Photo         interface{}
-			Width         int64
-			Height        int64
-			RelatedPhotos []tile
-			Prev, Next    *tile
-			Trip          *Trip
-			MapboxToken   string
-		}{photoinfo.Photo, width, height, related, prev, next, trip, a.MapboxToken}
+			Photo                    interface{}
+			Width                    int64
+			Height                   int64
+			RelatedPhotos            []tile
+			Prev, Next               *tile
+			Trip                     *Trip
+			PageTitle, PageDesc, URL string
+			MapboxToken              string
+		}{photoinfo.Photo, width, height, related, prev, next, trip, pageTitle, pageDesc, photoURL(photono, photoinfo.Photo.Title.Content), a.MapboxToken}
 		if err := a.TplPhoto.Execute(w, data); err != nil {
 			log.Printf("template execute error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -271,42 +276,6 @@ func tilePtrs(ts []tile) []*tile {
 		out[i] = &ts[i]
 	}
 	return out
-}
-
-func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
-	result := a.getCachedAllPhotos()
-	tags := make([]int, len(a.Tags))
-	for i := range a.Tags {
-		tags[i] = i
-	}
-	var pages []string
-	if c := a.catalog(); c != nil {
-		for _, l := range a.nav() {
-			pages = append(pages, l.URL)
-		}
-		for _, t := range c.trips {
-			pages = append(pages, t.URL())
-		}
-		for _, group := range gearGroups {
-			for _, g := range group.Items {
-				if len(c.withGear(g)) > 0 {
-					pages = append(pages, "/gear/"+g.Slug)
-				}
-			}
-		}
-		for _, l := range a.themes(c) {
-			pages = append(pages, l.URL)
-		}
-	}
-	data := struct {
-		R     []jsonstruct.Photo
-		T     []int
-		Pages []string
-	}{result, tags, pages}
-	if err := a.TplSitemap.Execute(w, data); err != nil {
-		log.Printf("template execute error: %v", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-	}
 }
 
 // notFoundPage is a full HTML document (title, lang, way back home) so the

@@ -42,6 +42,7 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 | `feed.go` | RSS/Atom 產生與快取 |
 | `catalog.go` | 記憶體內的作品索引（每 30 分鐘由 DB 更新）：標籤、前後張、相關作品 |
 | `collections.go` | 標籤頁、主題總覽、網站選單，以及清單頁共用的分頁 |
+| `seo.go` | 照片頁的正式網址、搜尋用標題與摘要、sitemap。`photoURL` 的跳脫規則不要改，Google 收錄的就是這個寫法 |
 | `trips.go` | 依拍攝日期與縣市自動整理的旅程 |
 | `gear.go` | 相機、底片、拍法的對照表與頁面（新增器材改這裡） |
 | `picks.go` | 代表作，讀 `picks.list` |
@@ -61,7 +62,6 @@ Go html/template，base + content 組合：
 
 - 首頁 `index.htm`、照片頁 `photo.htm`
 - 照片清單（標籤、旅程、器材）`list.htm`、總覽 `cards.htm`、代表作 `picks.htm`
-- Sitemap：`sitemap.htm`
 
 Template 自訂函式定義在 `app.go` 的 `newTemplateFuncs`：`isHTML`、`isAltDesc`、`isJSONContent`、`replaceHover`、`toKeywords`、`licensesName`、`licensesURL`、`iso8601`、`tagURL`、`siteNav`、`siteVersion`。
 
