@@ -1,6 +1,37 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Flickr's image servers turn away Go's default User-Agent, which made every
+// download fail.
+func TestDownloadIdentifiesItself(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.UserAgent(), "Go-http-client") {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Write([]byte("image"))
+	}))
+	defer srv.Close()
+	dst := filepath.Join(t.TempDir(), "b.jpg")
+	if n, _, err := tryDownloadOnce(srv.Client(), srv.URL, dst, 0); err != nil || n != 5 {
+		t.Fatalf("tryDownloadOnce = %d, %v", n, err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "image" {
+		t.Errorf("檔案內容 = %q", b)
+	}
+}
 
 func TestSuffixFromSource(t *testing.T) {
 	cases := map[string]string{
@@ -46,5 +77,47 @@ func TestResolveArchiveRoot(t *testing.T) {
 	t.Setenv("IMAGE_ARCHIVE_DIR", "")
 	if got := resolveArchiveRoot(""); got != "./archive" {
 		t.Errorf("default should be ./archive, got %q", got)
+	}
+}
+
+// Flickr can answer a request for the original with a 1024px image and a 200.
+func TestDownloadRejectsSmallerImage(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var b bytes.Buffer
+		png.Encode(&b, image.NewGray(image.Rect(0, 0, 20, 30)))
+		w.Write(b.Bytes())
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "o.png")
+	if _, _, err := downloadFile(srv.Client(), srv.URL, dst, 40, nil); !errors.Is(err, errImageTooSmall) {
+		t.Errorf("縮圖應該被拒絕，err = %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("同樣的縮圖重試了 %d 次", calls)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("被拒絕的檔案留在磁碟上: %v", files)
+	}
+	// 直幅與橫幅都看長邊
+	if _, skipped, err := downloadFile(srv.Client(), srv.URL, dst, 30, nil); err != nil || skipped {
+		t.Errorf("尺寸正確卻失敗: %v", err)
+	}
+	if _, skipped, err := downloadFile(srv.Client(), srv.URL, dst, 30, nil); err != nil || !skipped {
+		t.Errorf("已存在且正確的檔案應該略過: skipped=%v err=%v", skipped, err)
+	}
+	// Flickr 的尺寸有捨入誤差：宣稱 800、實際 799
+	b := &bytes.Buffer{}
+	png.Encode(b, image.NewGray(image.Rect(0, 0, 799, 530)))
+	near := filepath.Join(dir, "c.png")
+	os.WriteFile(near, b.Bytes(), 0o600)
+	if err := checkLongSide(near, 800); err != nil {
+		t.Errorf("差 1 像素不該被拒絕: %v", err)
+	}
+	// 以前誤存的縮圖不能被當成已完成
+	if _, skipped, _ := downloadFile(srv.Client(), srv.URL, dst, 40, nil); skipped {
+		t.Error("既有的縮圖被當成原圖略過")
 	}
 }
