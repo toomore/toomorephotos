@@ -141,7 +141,7 @@ TEST_DATABASE_URL='postgres://postgres:x@127.0.0.1:15432/postgres?sslmode=disabl
 | `./toomorephotos -archive-images` | 下載所有尺寸與原圖到本地存檔後退出 |
 | `./toomorephotos -views` | 列出瀏覽排行後退出（`-views-days`、`-views-top`） |
 
-`-archive-images` 另有 `-archive-dir`、`-limit`、`-photo-id`、`-skip-original`、`-only-original`、`-skip-xlarge`、`-dl-rate`。
+`-archive-images` 會比對圖檔與 Flickr 宣稱的尺寸，太小就算失敗、不存檔：2026-12 起未登入時要求原圖，拿到的是 1024px 縮圖。另有 `-archive-dir`、`-limit`、`-photo-id`、`-skip-original`、`-only-original`、`-skip-xlarge`、`-dl-rate`。
 
 ### CSS/JS 壓縮
 

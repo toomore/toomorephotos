@@ -3,7 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log"
 	"net/http"
@@ -21,6 +26,8 @@ const (
 	archiveDownloadsPerSec = 5 // GLOBAL cap on CDN download starts/sec — the real 429 guard
 	archiveHTTPTimeout     = 120 * time.Second
 	archiveMaxAttempts     = 4 // download retries on 429 / transient network errors
+	// Flickr's image servers answer Go's default "Go-http-client" with 502.
+	archiveUserAgent = "toomorephotos-archive/1.0"
 )
 
 type archiveOpts struct {
@@ -190,7 +197,9 @@ func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.T
 	// original is already on disk — keeps throttle-retry passes from re-scanning
 	// thousands of already-done photos via the API.
 	if opts.OnlyOriginal {
-		if existing, _ := filepath.Glob(filepath.Join(dir, "o.*")); len(existing) > 0 {
+		// An "original" no larger than the 1024px size may be a stand-in saved
+		// before sizes were checked, so that one is looked at again.
+		if existing, _ := filepath.Glob(filepath.Join(dir, "o.*")); len(existing) > 0 && checkLongSide(existing[0], 1050) == nil {
 			return 0, 1, 0
 		}
 	}
@@ -265,7 +274,7 @@ func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.T
 		go func(j archiveJob) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			bytes, skipped, err := downloadFile(hc, j.src, j.dst, dlGate)
+			bytes, skipped, err := downloadFile(hc, j.src, j.dst, j.longSide(), dlGate)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -298,11 +307,42 @@ func archiveOne(app *App, root, id string, hc *http.Client, dlGate <-chan time.T
 	return got, skip, fail
 }
 
+// errImageTooSmall means the file is not the size Flickr announced. As of
+// 2026-12 it answers requests for originals with the 1024px image and a 200,
+// which would otherwise be archived as if it were the original.
+var errImageTooSmall = errors.New("Flickr 給的圖比宣稱的小，不存檔")
+
+// checkLongSide reports errImageTooSmall when the image in path is smaller than
+// want. Flickr rounds, a "800" can be 799 pixels, hence the 2% margin. Files whose format is unknown here cannot be judged and pass.
+func checkLongSide(path string, want int) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return nil
+	}
+	if got := max(cfg.Width, cfg.Height); got*100 < want*98 {
+		return fmt.Errorf("%w：%dx%d，應為長邊 %d", errImageTooSmall, cfg.Width, cfg.Height, want)
+	}
+	return nil
+}
+
+// longSide is the longer dimension Flickr announced, 0 when it did not.
+func (j archiveJob) longSide() int {
+	w, _ := strconv.Atoi(j.w)
+	h, _ := strconv.Atoi(j.h)
+	return max(w, h)
+}
+
 // downloadFile GETs src to dst atomically (tmp + rename). Skips if dst exists &
 // size>0. Retries on HTTP 429 and transient network errors with backoff
 // (honouring Retry-After when present), since Flickr's CDN rate-limits bursts.
-func downloadFile(hc *http.Client, src, dst string, gate <-chan time.Time) (int64, bool, error) {
-	if fi, err := os.Stat(dst); err == nil && fi.Size() > 0 {
+// longSide is the expected longer dimension, 0 when unknown.
+func downloadFile(hc *http.Client, src, dst string, longSide int, gate <-chan time.Time) (int64, bool, error) {
+	if fi, err := os.Stat(dst); err == nil && fi.Size() > 0 && checkLongSide(dst, longSide) == nil {
 		return fi.Size(), true, nil // skip: no network, no rate-limit token consumed
 	}
 	var lastErr error
@@ -310,9 +350,12 @@ func downloadFile(hc *http.Client, src, dst string, gate <-chan time.Time) (int6
 		if gate != nil {
 			<-gate // global rate limit each network attempt (incl. retries)
 		}
-		n, retryAfter, err := tryDownloadOnce(hc, src, dst)
+		n, retryAfter, err := tryDownloadOnce(hc, src, dst, longSide)
 		if err == nil {
 			return n, false, nil
+		}
+		if errors.Is(err, errImageTooSmall) {
+			return 0, false, err // asking again gives the same image
 		}
 		lastErr = err
 		if attempt < archiveMaxAttempts-1 {
@@ -328,8 +371,13 @@ func downloadFile(hc *http.Client, src, dst string, gate <-chan time.Time) (int6
 
 // tryDownloadOnce performs a single GET+write. On HTTP 429 it returns the
 // suggested wait from Retry-After (0 if absent) so the caller can back off.
-func tryDownloadOnce(hc *http.Client, src, dst string) (int64, time.Duration, error) {
-	resp, err := hc.Get(src)
+func tryDownloadOnce(hc *http.Client, src, dst string, longSide int) (int64, time.Duration, error) {
+	req, err := http.NewRequest(http.MethodGet, src, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	req.Header.Set("User-Agent", archiveUserAgent)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -366,6 +414,10 @@ func tryDownloadOnce(hc *http.Client, src, dst string) (int64, time.Duration, er
 	if n == 0 {
 		os.Remove(tmp)
 		return 0, 0, fmt.Errorf("empty body")
+	}
+	if err := checkLongSide(tmp, longSide); err != nil {
+		os.Remove(tmp)
+		return 0, 0, err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
 		os.Remove(tmp)
