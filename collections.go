@@ -34,6 +34,7 @@ type listPage struct {
 	Sections          []listSection
 	PrevURL, NextURL  string
 	Page, Pages       int
+	Image             tile // shown when the page is shared
 }
 
 // card is one entry on an overview page.
@@ -51,6 +52,7 @@ type cardSection struct {
 // cardPage is the data behind cards.htm: an overview linking to list pages.
 type cardPage struct {
 	Title, Intro, URL string
+	Image             tile // shown when the page is shared
 	Sections          []cardSection
 }
 
@@ -74,11 +76,11 @@ func (a *App) tag(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
-	a.pagedList(w, r, c.tagLabel(strings.ToLower(tag)), tagURL(tag), c.Tagged(tag))
+	a.pagedList(w, r, c, c.tagLabel(strings.ToLower(tag)), tagURL(tag), c.Tagged(tag))
 }
 
 // pagedList renders one ?page= of photos, or 404 when there is no such page.
-func (a *App) pagedList(w http.ResponseWriter, r *http.Request, title, base string, photos []tile) {
+func (a *App) pagedList(w http.ResponseWriter, r *http.Request, c *Catalog, title, base string, photos []tile) {
 	pages := (len(photos) + listPageSize - 1) / listPageSize
 	page := 1
 	if q := r.URL.Query().Get("page"); q != "" {
@@ -105,6 +107,7 @@ func (a *App) pagedList(w http.ResponseWriter, r *http.Request, title, base stri
 		Sections: []listSection{{Photos: photos[start:min(start+listPageSize, len(photos))]}},
 		PrevURL:  pageURL(page - 1),
 		NextURL:  pageURL(page + 1),
+		Image:    c.cover(photos, nil),
 		Page:     page,
 		Pages:    pages,
 	})
@@ -150,7 +153,7 @@ func (a *App) tagIndexPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sortLinks(rest.Links)
-	a.render(w, a.TplCards, cardPage{Title: "主題", URL: "/t/", Sections: []cardSection{themes, rest}})
+	a.render(w, a.TplCards, cardPage{Title: "主題", URL: "/t/", Image: firstCover(themes), Sections: []cardSection{themes, rest}})
 }
 
 // nav is the site menu. The collection pages need the catalog, so without a
@@ -169,4 +172,14 @@ func (a *App) nav() []link {
 		link{Label: "主題", URL: "/t/"},
 		link{Label: "相機與底片", URL: "/gear/"},
 	)
+}
+
+// firstCover is the preview image of an overview page.
+func firstCover(sections ...cardSection) tile {
+	for _, s := range sections {
+		if len(s.Cards) > 0 {
+			return s.Cards[0].Cover
+		}
+	}
+	return tile{}
 }

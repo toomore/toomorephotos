@@ -9,8 +9,8 @@
         </a>
         {{if or .Prev .Next}}
         <nav class="pager" aria-label="前後照片">
-            {{with .Prev}}<a rel="prev" href="/p/{{.ID}}-{{.Title | replaceHover}}">← 上一張</a>{{else}}<span></span>{{end}}
-            {{with .Next}}<a rel="next" href="/p/{{.ID}}-{{.Title | replaceHover}}">下一張 →</a>{{end}}
+            {{with .Prev}}<a rel="prev" href="{{photoURL .ID .Title}}">← 上一張</a>{{else}}<span></span>{{end}}
+            {{with .Next}}<a rel="next" href="{{photoURL .ID .Title}}">下一張 →</a>{{end}}
         </nav>
         {{end}}
         <div class="text">
@@ -34,19 +34,19 @@
 {{end}}
 
 {{define "og" -}}
-    <title>{{.Photo.Title.Content}} Toomore Photos</title>
-    <meta name="description" content="{{.Photo.Description.Content | isAltDesc}}">
-    <meta property="og:title" content="{{.Photo.Title.Content}} Photo by Toomore">
-    <meta property="og:description" content="{{.Photo.Description.Content | isAltDesc}}">
+    <title>{{with .PageTitle}}{{.}} - {{end}}Toomore Photos</title>
+    <meta name="description" content="{{.PageDesc}}">
+    <meta property="og:title" content="{{with .PageTitle}}{{.}} - {{end}}Photo by Toomore">
+    <meta property="og:description" content="{{.PageDesc}}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://photos.toomore.net/p/{{.Photo.ID}}-{{.Photo.Title.Content | replaceHover }}">
+    <meta property="og:url" content="https://photos.toomore.net{{.URL}}">
     <meta property="og:image" content="https://photos.toomore.net/f/b/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
     <meta property="og:site_name" content="Toomore Photos">
     <meta name="format-detection" content="telephone=no">
     <meta name="format-detection" content="date=no">
     <meta name="format-detection" content="address=no">
     <meta name="format-detection" content="email=no">
-    <link rel="canonical" href="https://photos.toomore.net/p/{{.Photo.ID}}-{{.Photo.Title.Content | replaceHover }}">
+    <link rel="canonical" href="https://photos.toomore.net{{.URL}}">
     <link rel="copyright" href="{{.Photo.License | licensesURL}}">
     <link rel="prefetch" href="https://www.flickr.com/photos/toomore/{{.Photo.ID}}">
     <link rel="preload" as="image" href="/f/m/{{.Photo.Farm}}/{{.Photo.Server}}/{{.Photo.Secret}}/{{.Photo.ID}}.jpg">
@@ -149,7 +149,7 @@
     "datePublished": "{{.Photo.Dates.Posted | iso8601}}",
     "dateModified": "{{.Photo.Dates.Lastupdate | iso8601}}",
     "fileFormat": "image/jpeg",
-    "url": "https://photos.toomore.net/p/{{.Photo.ID}}"
+    "url": "https://photos.toomore.net{{.URL}}"
 }
 </script>
 {{- end}}

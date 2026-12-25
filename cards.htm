@@ -18,8 +18,10 @@
 
 {{define "og"}}
     <title>{{.Title}} - Toomore Photos</title>
-    <meta name="description" content="{{.Title}}{{with .Intro}}，{{.}}{{end}}。Photo by Toomore{{""}}">
+    <meta name="description" content="{{.Title}}。{{with .Intro}}{{.}}{{end}}Photo by Toomore{{""}}">
     <meta property="og:title" content="{{.Title}} - Toomore Photos">
+    <meta property="og:description" content="{{.Title}}。{{with .Intro}}{{.}}{{end}}Photo by Toomore{{""}}">
+    {{template "og-image" .Image}}
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://photos.toomore.net{{.URL}}">
     <meta property="og:site_name" content="Toomore Photos">

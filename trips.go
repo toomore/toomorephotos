@@ -166,6 +166,11 @@ func (a *App) tripIndex(w http.ResponseWriter, r *http.Request) {
 			URL: t.URL(), Cover: c.cover(t.tiles(), nil),
 		})
 	}
+	// The newest trip can be a handful of photos; the largest shows more.
+	if len(c.trips) > 0 {
+		best := slices.MaxFunc(c.trips, func(a, b *Trip) int { return cmp.Compare(len(a.photos), len(b.photos)) })
+		data.Image = c.cover(best.tiles(), nil)
+	}
 	a.render(w, a.TplCards, data)
 }
 
@@ -173,14 +178,15 @@ func (a *App) tripIndex(w http.ResponseWriter, r *http.Request) {
 func (a *App) trip(w http.ResponseWriter, r *http.Request) {
 	logs(r, "")
 	var t *Trip
-	if c := a.catalog(); c != nil {
+	c := a.catalog()
+	if c != nil {
 		t = c.tripBySlug[r.PathValue("slug")]
 	}
 	if t == nil {
 		a.notFound(w, r)
 		return
 	}
-	data := listPage{Title: t.Title(), Intro: strings.TrimSpace(t.Dates()), URL: t.URL(), Total: len(t.photos)}
+	data := listPage{Title: t.Title(), Intro: strings.TrimSpace(t.Dates()), URL: t.URL(), Total: len(t.photos), Image: c.cover(t.tiles(), nil)}
 	var day time.Time
 	for _, p := range t.photos {
 		if !p.Taken.Equal(day) {

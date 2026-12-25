@@ -52,5 +52,5 @@ func (a *App) picks(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
-	a.render(w, a.TplPicks, listPage{Title: "代表作", URL: "/picks/", Total: len(c.picks), Sections: []listSection{{Photos: c.picks}}})
+	a.render(w, a.TplPicks, listPage{Title: "代表作", URL: "/picks/", Image: c.picks[0], Total: len(c.picks), Sections: []listSection{{Photos: c.picks}}})
 }

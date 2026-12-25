@@ -54,7 +54,6 @@ type App struct {
 	TplList       *template.Template
 	TplCards      *template.Template
 	TplPicks      *template.Template
-	TplSitemap    *template.Template
 	HashCache     map[string]string
 	Version       string
 	PhotoPageExpr *regexp.Regexp
@@ -131,6 +130,7 @@ func siteVersion() string {
 func newTemplateFuncs(licenses map[string]jsonstruct.License) template.FuncMap {
 	version := siteVersion()
 	return template.FuncMap{
+		"photoURL":    photoURL,
 		"tagURL":      tagURL,
 		"siteNav":     func() []link { return nil }, // NewApp replaces it
 		"siteVersion": func() string { return version },
@@ -232,11 +232,6 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 
-	tplSitemap, err := template.ParseFiles("./sitemap.htm")
-	if err != nil {
-		return nil, err
-	}
-
 	var database *db.DB
 	if url := os.Getenv("DATABASE_URL"); url != "" {
 		var err error
@@ -263,7 +258,6 @@ func NewApp() (*App, error) {
 		TplList:               tplList,
 		TplCards:              tplCards,
 		TplPicks:              tplPicks,
-		TplSitemap:            tplSitemap,
 		HashCache:             make(map[string]string),
 		Version:               siteVersion(),
 		PhotoPageExpr:         regexp.MustCompile(`/p/([0-9]+)-?(.+)?`),

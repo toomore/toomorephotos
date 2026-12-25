@@ -1,12 +1,12 @@
 {{define "link" -}}
-{{range .L}}    <link rel="prefetch" href="/p/{{.ID}}-{{.Title | replaceHover}}">
+{{range .L}}    <link rel="prefetch" href="{{photoURL .ID .Title}}">
 {{end}}
 {{- end}}
 
 {{define "content"}}
     <h1 class="visually-hidden">Toomore Photos</h1>
     {{with .Featured}}
-    <a class="featured" href="/p/{{.ID}}-{{.Title | replaceHover}}">
+    <a class="featured" href="{{photoURL .ID .Title}}">
         <span class="frame" style="--w:{{.W}};--h:{{.H}}">
             <img class="frame-placeholder" src="/f/m/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg" alt="">
             <img class="frame-img" fetchpriority="high" alt="{{.Title}} Photo by Toomore" src="/f/b/{{.Farm}}/{{.Server}}/{{.Secret}}/{{.ID}}.jpg">
@@ -34,4 +34,5 @@
     <meta property="og:url" content="https://photos.toomore.net/">
     <meta property="og:image" content="https://toomore.net/img/IMG_9872_16x9.jpg">
     <meta property="og:site_name" content="Toomore Photos">
+    <link rel="canonical" href="https://photos.toomore.net/">
 {{- end}}
