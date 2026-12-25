@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 const (
@@ -24,9 +24,8 @@ const (
 // public: deleted, or made private. Any other error says nothing about it.
 var errPhotoGone = errors.New("flickr: photo not found")
 
-// flickrAPI makes the single-photo calls. lazyflickrgo keeps every response on
-// disk for 24 hours, failures included, and ends the process on a network
-// error; neither is acceptable for deciding whether a photo is still public.
+// flickrAPI calls the public, read-only methods; the key is all they need.
+// Nothing is cached here, so callers always learn the current state.
 type flickrAPI struct {
 	key    string
 	client http.Client
@@ -85,17 +84,23 @@ func (f *flickrAPI) call(ctx context.Context, method string, params url.Values, 
 	return nil
 }
 
-func (f *flickrAPI) photoInfo(ctx context.Context, id string) (jsonstruct.PhotosGetInfo, error) {
-	var info jsonstruct.PhotosGetInfo
+func (f *flickrAPI) photoInfo(ctx context.Context, id string) (flickr.PhotosGetInfo, error) {
+	var info flickr.PhotosGetInfo
 	err := f.call(ctx, "flickr.photos.getInfo", url.Values{"photo_id": {id}}, &info)
 	return info, err
+}
+
+func (f *flickrAPI) photoSizes(ctx context.Context, id string) (flickr.PhotoSizes, error) {
+	var sizes flickr.PhotoSizes
+	err := f.call(ctx, "flickr.photos.getSizes", url.Values{"photo_id": {id}}, &sizes)
+	return sizes, err
 }
 
 // photoSize returns the dimensions of the 1024px image the pages show, or of
 // the closest available size.
 func (f *flickrAPI) photoSize(ctx context.Context, id string) (width, height int64, err error) {
-	var sizes jsonstruct.PhotoSizes
-	if err := f.call(ctx, "flickr.photos.getSizes", url.Values{"photo_id": {id}}, &sizes); err != nil {
+	sizes, err := f.photoSizes(ctx, id)
+	if err != nil {
 		return 0, 0, err
 	}
 	w, h, ok := pickSize(sizes.Sizes.Size)
@@ -105,8 +110,14 @@ func (f *flickrAPI) photoSize(ctx context.Context, id string) (width, height int
 	return w, h, nil
 }
 
-func pickSize(sizes []jsonstruct.PhotoSize) (width, height int64, ok bool) {
-	parse := func(s jsonstruct.PhotoSize) (int64, int64, bool) {
+func (f *flickrAPI) licenses(ctx context.Context) ([]flickr.License, error) {
+	var res flickr.PhotosLicenses
+	err := f.call(ctx, "flickr.photos.licenses.getInfo", nil, &res)
+	return res.Licenses.License, err
+}
+
+func pickSize(sizes []flickr.PhotoSize) (width, height int64, ok bool) {
+	parse := func(s flickr.PhotoSize) (int64, int64, bool) {
 		w, errW := strconv.ParseInt(string(s.Width), 10, 64)
 		h, errH := strconv.ParseInt(string(s.Height), 10, 64)
 		return w, h, errW == nil && errH == nil && w > 0 && h > 0
@@ -128,25 +139,42 @@ func pickSize(sizes []jsonstruct.PhotoSize) (width, height int64, ok bool) {
 	return 0, 0, false
 }
 
-// publicPhotoIDs lists the user's public photos. It fails as a whole when any
-// page does, so callers never mistake a partial list for a complete one.
-func (f *flickrAPI) publicPhotoIDs(ctx context.Context, userID string) ([]string, error) {
-	var ids []string
+// search returns the user's public photos, newest first. tags is a comma
+// separated list, matched by mode "all" or "any"; empty means every photo. It
+// fails as a whole when any page does, so callers never mistake a partial list
+// for a complete one.
+func (f *flickrAPI) search(ctx context.Context, userID, tags, mode string) ([]flickr.Photo, error) {
+	params := url.Values{"user_id": {userID}, "sort": {"date-posted-desc"}, "per_page": {"500"}}
+	if tags != "" {
+		params.Set("tags", tags)
+		params.Set("tag_mode", mode)
+	}
+	var photos []flickr.Photo
 	for page := 1; ; page++ {
-		var res jsonstruct.PhotosSearch
-		err := f.call(ctx, "flickr.photos.search", url.Values{
-			"user_id": {userID}, "sort": {"date-posted-desc"}, "per_page": {"500"}, "page": {strconv.Itoa(page)},
-		}, &res)
-		if err != nil {
+		params.Set("page", strconv.Itoa(page))
+		var res flickr.PhotosSearch
+		if err := f.call(ctx, "flickr.photos.search", params, &res); err != nil {
 			return nil, fmt.Errorf("page %d: %w", page, err)
 		}
 		for _, p := range res.Photos.Photo {
 			if p.Ispublic != 0 {
-				ids = append(ids, p.ID)
+				photos = append(photos, p)
 			}
 		}
 		if page >= res.Photos.Pages {
-			return ids, nil
+			return photos, nil
 		}
 	}
+}
+
+func (f *flickrAPI) publicPhotoIDs(ctx context.Context, userID string) ([]string, error) {
+	photos, err := f.search(ctx, userID, "", "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(photos))
+	for i, p := range photos {
+		ids[i] = p.ID
+	}
+	return ids, nil
 }

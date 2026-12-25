@@ -13,7 +13,6 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 | 變數 | 說明 |
 |------|------|
 | `FLICKRAPIKEY` | Flickr API Key |
-| `FLICKRSECRET` | Flickr API Secret |
 | `FLICKRUSER` | Flickr User NSID。照片頁會比對擁有者，非此 User 的照片回 404 |
 
 ### 選用環境變數
@@ -38,6 +37,8 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 | `app.go` | App struct、NewApp、template 函式、Flickr 併發控制、快取 TTL |
 | `handlers.go` | HTTP handlers、ETag、`tagIndex`、`clientIP` |
 | `flickr.go` | 照片取值：有 DB 時讀「DB → Flickr」，沒有 DB 才用快取 |
+| `flickr/` | Flickr 回應的資料結構，也是 `info_json` 的格式 |
+| `licenses.go` | 授權名稱對照；Flickr 連不上時網站照常啟動，背景重試 |
 | `flickrapi.go` | 單張照片與清單的 API 呼叫：有逾時、不暫存、分得出「照片不存在」與「連線失敗」 |
 | `feed.go` | RSS/Atom 產生與快取 |
 | `catalog.go` | 記憶體內的作品索引（每 30 分鐘由 DB 更新）：標籤、前後張、相關作品 |
@@ -50,7 +51,7 @@ Toomore Photos（https://photos.toomore.net）是一個以 Go 開發的 Flickr �
 | `sync.go` | `-sync`：Flickr metadata → DB，並移除已不公開的照片 |
 | `audit.go` | `-audit`：DB metadata 豐富度稽核（唯讀） |
 | `download.go` | `-archive-images`：把每張作品的所有尺寸與原圖下載到本地 |
-| `logredact.go` | log 輸出遮蔽 Flickr 金鑰（lazyflickrgo 會印出完整請求網址） |
+| `logredact.go` | log 輸出遮蔽 Flickr 金鑰（以防請求網址出現在錯誤訊息裡） |
 | `cache/` | Cache interface，Redis 與記憶體兩種實作 |
 | `db/` | PostgreSQL：schema、photos CRUD、拍攝日期解析、瀏覽數 |
 
@@ -177,4 +178,4 @@ Cloudflare → nginx (octo2026) ─┬─ /、/p/、/rss …  → Go app (natsu:
 - Feed 輸出最近 100 張
 - 所有 log 輸出到 stdout/stderr，並經 `redactWriter` 遮蔽金鑰
 - `-sync` 應只從單一 instance 執行。Flickr 明確回覆照片不存在（code 1、2）才會移除；超過 `-sync-max-remove`（預設 20）張時一張都不移除。移除後網站約 30 至 60 分鐘內跟上，但 Cloudflare 與 octo2026 nginx 的快取（含圖片）要另外清除
-- `lazyflickrgo` 會把每個回應（含失敗）存在磁碟 24 小時，網路錯誤時直接 `log.Fatal`。新的 API 呼叫請寫在 `flickrapi.go`
+- `flickr/types.go` 的 `PhotosGetInfo` 也是 `photos.info_json` 的格式，JSON 欄位名稱不能改

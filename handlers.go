@@ -216,6 +216,7 @@ func (a *App) photo(w http.ResponseWriter, r *http.Request) {
 		pageTitle = searchTitle(photoinfo.Photo.Title.Content, known)
 		pageDesc = searchDescription(photoinfo.Photo.Description.Content, known)
 		io.WriteString(etaghex, pageTitle+pageDesc)
+		io.WriteString(etaghex, a.Licenses.get(photoinfo.Photo.License).Name) // may still be loading
 		// The links around the photo change when new work is uploaded.
 		for _, t := range append([]*tile{prev, next}, tilePtrs(related)...) {
 			if t != nil {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 // genericTitleExpr matches camera-default / placeholder titles that carry no
@@ -49,7 +49,7 @@ func runAudit(app *App) error {
 		if err := rows.Scan(&infoJSON); err != nil {
 			return err
 		}
-		var info jsonstruct.PhotosGetInfo
+		var info flickr.PhotosGetInfo
 		if err := json.Unmarshal(infoJSON, &info); err != nil {
 			continue
 		}

@@ -6,12 +6,12 @@ import (
 	"regexp"
 )
 
-// secretExpr matches the credentials lazyflickrgo puts in the request URL it
-// logs for every API call.
+// secretExpr matches Flickr credentials in a request URL, the form they would take
+// in an error message.
 var secretExpr = regexp.MustCompile(`(?i)\b(api_key|api_sig|auth_token|secret|access_token)=[^&\s"']+`)
 
-// redactWriter strips Flickr credentials from log output. Without it every
-// API call leaves the key and signature in docker logs and in log.log.
+// redactWriter strips Flickr credentials from log output, as a safety net: the
+// key used to end up in docker logs and in log.log with every API call.
 type redactWriter struct{ w io.Writer }
 
 func (rw redactWriter) Write(p []byte) (int, error) {

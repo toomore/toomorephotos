@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/gorilla/feeds"
-	"github.com/toomore/lazyflickrgo/jsonstruct"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 const feedConcurrency = 10
 
-func (a *App) createFeeds(data []jsonstruct.Photo) *feeds.Feed {
+func (a *App) createFeeds(data []flickr.Photo) *feeds.Feed {
 	feed := &feeds.Feed{
 		Title:       "Toomore Photos",
 		Link:        &feeds.Link{Href: "https://photos.toomore.net/"},
@@ -29,7 +29,7 @@ func (a *App) createFeeds(data []jsonstruct.Photo) *feeds.Feed {
 		return feed
 	}
 
-	results := make([]jsonstruct.PhotosGetInfo, n)
+	results := make([]flickr.PhotosGetInfo, n)
 	sem := make(chan struct{}, feedConcurrency)
 	var wg sync.WaitGroup
 

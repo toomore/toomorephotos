@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toomore/lazyflickrgo/jsonstruct"
 	"github.com/toomore/toomorephotos/cache"
+	"github.com/toomore/toomorephotos/flickr"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 )
 
 // newTestApp builds an App whose cache already holds everything the handlers
-// read, so no request reaches Flickr (App.Flickr is nil) or PostgreSQL.
+// read, so no request reaches Flickr (App.API is nil) or PostgreSQL.
 func newTestApp(t *testing.T, tags []string) *App {
 	t.Helper()
 	funcs := newTemplateFuncs(nil)
@@ -43,8 +43,8 @@ func newTestApp(t *testing.T, tags []string) *App {
 		Cache:         cache.NewMemoryCache(),
 	}
 
-	photo := jsonstruct.Photo{ID: testPhotoID, Title: "test", Secret: "05565b8464", Server: "5662", Farm: 6, Ispublic: 1}
-	var info jsonstruct.PhotosGetInfo
+	photo := flickr.Photo{ID: testPhotoID, Title: "test", Secret: "05565b8464", Server: "5662", Farm: 6, Ispublic: 1}
+	var info flickr.PhotosGetInfo
 	info.Common.Stat = "ok"
 	info.Photo.ID = testPhotoID
 	info.Photo.Secret = photo.Secret
@@ -55,12 +55,12 @@ func newTestApp(t *testing.T, tags []string) *App {
 
 	ctx := context.Background()
 	for _, tag := range tags {
-		a.Cache.Set(ctx, "index:"+tag, []jsonstruct.Photo{photo}, time.Hour)
+		a.Cache.Set(ctx, "index:"+tag, []flickr.Photo{photo}, time.Hour)
 	}
-	a.Cache.Set(ctx, "sitemap", []jsonstruct.Photo{photo}, time.Hour)
+	a.Cache.Set(ctx, "sitemap", []flickr.Photo{photo}, time.Hour)
 	a.Cache.Set(ctx, "photo:"+testPhotoID, info, time.Hour)
 	a.Cache.Set(ctx, "photosizes:"+testPhotoID, photoSizesVal{Width: 1024, Height: 683}, time.Hour)
-	a.Cache.Set(ctx, "related:"+testPhotoID, []jsonstruct.Photo{}, time.Hour)
+	a.Cache.Set(ctx, "related:"+testPhotoID, []flickr.Photo{}, time.Hour)
 	return a
 }
 
@@ -129,10 +129,10 @@ func TestLogsClientIP(t *testing.T) {
 	}
 }
 
-func makePhotos(n int) []jsonstruct.Photo {
-	photos := make([]jsonstruct.Photo, n)
+func makePhotos(n int) []flickr.Photo {
+	photos := make([]flickr.Photo, n)
 	for i := range photos {
-		photos[i] = jsonstruct.Photo{ID: strconv.Itoa(1000000 + i), Title: "t", Secret: "s", Server: "1", Farm: 6, Ispublic: 1}
+		photos[i] = flickr.Photo{ID: strconv.Itoa(1000000 + i), Title: "t", Secret: "s", Server: "1", Farm: 6, Ispublic: 1}
 	}
 	return photos
 }
@@ -248,7 +248,7 @@ func TestPhotoPageHeadingAndAlt(t *testing.T) {
 // An untitled photo must not render an empty h1, and its alt falls back to the description.
 func TestPhotoPageUntitled(t *testing.T) {
 	a := newTestApp(t, []string{"a"})
-	var info jsonstruct.PhotosGetInfo
+	var info flickr.PhotosGetInfo
 	info.Common.Stat = "ok"
 	info.Photo.ID = testPhotoID
 	info.Photo.Owner.Nsid = testUserID
