@@ -86,7 +86,7 @@ Template 自訂函式定義在 `app.go` 的 `newTemplateFuncs`：`isHTML`、`isA
 
 靜態檔透過 `serveSingle()` 提供，帶內容 MD5 的 ETag。
 
-**注意**：`/f/...`（圖片）與 `/maps/...`（地圖）**不是 Go 處理的**，由前面的 nginx 反向代理到 Flickr 與 Mapbox。模板裡的圖片網址格式必須對得上 nginx 的 `location ~ /f/(b|q|m)/farm/server/secret/id.jpg`，否則會掉進首頁 handler 回傳 HTML。
+**注意**：`/f/...`（圖片）與 `/maps/...`（地圖）**不是 Go 處理的**，由前面的 nginx 反向代理到 Flickr 與 Mapbox。模板裡的圖片網址格式必須對得上 nginx 的 `location ~ /f/(b|q|m)/farm/server/secret/id.jpg`，否則會落到 Go，得到 404 頁面。
 
 ### 併發控制
 

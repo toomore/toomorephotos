@@ -46,6 +46,12 @@ func (a *App) serveSingle(pattern string, filename string) {
 }
 
 func (a *App) index(w http.ResponseWriter, r *http.Request) {
+	// "/" is the mux's catch-all: without this every unknown path answered 200
+	// with the homepage.
+	if r.URL.Path != "/" {
+		a.notFound(w, r)
+		return
+	}
 	logs(r, "")
 	modValue := tagIndex(r.URL.Query().Get("t"), len(a.Tags), time.Now())
 	etagStr := fmt.Sprintf("W/\"%d-%s-%d-%s\"", modValue, a.Tags[modValue], time.Now().YearDay(), a.Version)
