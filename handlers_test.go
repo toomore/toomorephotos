@@ -90,6 +90,28 @@ func TestIndexTagQuery(t *testing.T) {
 	}
 }
 
+// "/" catches every path no other route claims; those must not look like pages.
+func TestIndexUnknownPathIs404(t *testing.T) {
+	a := newTestApp(t, []string{"a"})
+	for path, want := range map[string]int{
+		"/":              http.StatusOK,
+		"/?t=0":          http.StatusOK,
+		"/nope":          http.StatusNotFound,
+		"/ads.txt":       http.StatusNotFound,
+		"/f/x/1/2.jpg":   http.StatusNotFound,
+		"/index.php?t=0": http.StatusNotFound,
+	} {
+		w := httptest.NewRecorder()
+		a.index(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, w.Code, want)
+		}
+		if want == http.StatusNotFound && w.Header().Get("ETag") != "" {
+			t.Errorf("GET %s: a 404 must not carry the homepage ETag", path)
+		}
+	}
+}
+
 func TestPhotoCacheControl(t *testing.T) {
 	a := newTestApp(t, []string{"a"})
 
