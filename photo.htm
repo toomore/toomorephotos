@@ -100,7 +100,17 @@
   // Counts this read. Runs in the browser on purpose: Cloudflare serves most
   // of these pages from its cache, so the server never sees the request.
   if (!navigator.sendBeacon || navigator.webdriver || navigator.doNotTrack === "1") return;
-  navigator.sendBeacon("/v?p={{.Photo.ID}}");
+  // Only once the photo is on screen: scrapers posing as desktop Chrome run
+  // this script but never load an image.
+  var img = document.querySelector('.frame-img'), sent = false;
+  function count() {
+    if (sent || document.visibilityState !== 'visible' || !img.complete || !img.naturalWidth) return;
+    sent = true;
+    navigator.sendBeacon("/v?p={{.Photo.ID}}");
+  }
+  img.addEventListener('load', count);
+  document.addEventListener('visibilitychange', count);
+  count();
 })();
 </script>
 {{- end}}
