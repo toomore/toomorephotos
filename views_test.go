@@ -186,6 +186,10 @@ func TestPhotoPageHasBeacon(t *testing.T) {
 	if !strings.Contains(w.Body.String(), want) {
 		t.Errorf("照片頁沒有輸出 beacon：找不到 %s", want)
 	}
+	// Scrapers that skip images must not count as views.
+	if !strings.Contains(w.Body.String(), "!img.naturalWidth) return;") {
+		t.Error("beacon 沒有等主圖載入")
+	}
 }
 
 func TestLogRedactsFlickrCredentials(t *testing.T) {

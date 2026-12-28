@@ -116,7 +116,7 @@ ETag：首頁基於 tag 與日期，照片頁基於標題與描述的 MD5，靜�
 
 ### 瀏覽計數
 
-照片頁載入後以 `navigator.sendBeacon` 打 `POST /v?p={id}`，`viewCollector` 批次累加後寫入 `photo_views`。計數放在瀏覽器而非 handler，是因為 Cloudflare 會直接用快取回應大部分照片頁，那些請求不會到達後端。會濾掉爬蟲 UA、prefetch、Do Not Track，以及同一訪客當天對同一張照片的重複載入（位址加鹽雜湊，不存原始 IP）。
+照片頁的主圖載入且分頁可見後，以 `navigator.sendBeacon` 打 `POST /v?p={id}`，`viewCollector` 批次累加後寫入 `photo_views`。計數放在瀏覽器而非 handler，是因為 Cloudflare 會直接用快取回應大部分照片頁，那些請求不會到達後端。會濾掉爬蟲 UA、prefetch、Do Not Track，以及同一訪客當天對同一張照片的重複載入（位址加鹽雜湊，不存原始 IP）。等主圖載入，是為了排除偽裝成一般瀏覽器、但不載圖的爬蟲。
 
 ## 常用指令
 
@@ -162,7 +162,7 @@ Cloudflare → nginx (octo2026) ─┬─ /、/p/、/rss …  → Go app (natsu:
 
 - **app 跑在 natsu 的 `/srv/toomorephotos`，用 docker compose，不是 `make`**——那台沒有裝 Go
 - 部署：本機 push → natsu `git pull --ff-only origin master` → `docker compose build app && docker compose up -d app`。建置前先 `docker tag toomorephotos-app toomorephotos-app:rollback-<date>`
-- nginx 設定在 octo2026 的 `/etc/nginx/conf.d/photos_toomore.conf`（不在這個 repo 裡），`/p/` 有 rate limit，`/f/` 有磁碟快取
+- nginx 設定在 octo2026 的 `/etc/nginx/conf.d/photos_toomore.conf`（不在這個 repo 裡），`/p/` 與 `/f/` 有 rate limit，`/f/` 另有磁碟快取
 - nginx 送來的 `X-Real-Ip` 是 Cloudflare 節點位址，真實訪客 IP 要看 `CF-Connecting-IP`
 - 容器有 `mem_limit: 512m`，爆量時死的是容器而不是整台主機
 
